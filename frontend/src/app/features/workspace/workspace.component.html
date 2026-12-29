@@ -1,0 +1,81 @@
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#" (click)="$event.preventDefault(); selectScope('all')"><span class="brand-icon">✓</span> TaskFlow<span class="brand-dot">.</span></a>
+    <div class="workspace-label">WORKSPACE</div>
+    <nav aria-label="Task views">
+      @for (section of sections; track section.value) {
+        <button class="nav-link" [class.active]="scope() === section.value" [attr.aria-current]="scope() === section.value ? 'page' : null" (click)="selectScope(section.value)">
+          <span class="nav-icon" aria-hidden="true">{{section.icon}}</span>{{section.label}}
+        </button>
+      }
+    </nav>
+    <div class="side-tip"><span class="tip-mark">✦</span><strong>Move tasks</strong><p>Drag a card between columns, or use its status menu.</p></div>
+    <div class="profile"><span class="avatar">D</span><div><strong>Demo workspace</strong><small>Local development</small></div></div>
+  </aside>
+  <main>
+    <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> {{title}}</div><span class="date">{{today | date:'EEE, MMM d'}}</span></header>
+    <div class="content">
+      <div class="intro">
+        <div><h1>{{title}}<span>.</span></h1></div>
+        <button class="primary" (click)="openTask()" [disabled]="busy()"><span aria-hidden="true">＋</span> New task</button>
+      </div>
+      <section class="metrics" aria-label="Task summary for selected filters">
+        <div class="metric"><div class="metric-label">Total tasks <span class="metric-symbol">▦</span></div><strong>{{total()}}</strong><small>Across current filters</small></div>
+        <div class="metric"><div class="metric-label">In progress <span class="metric-symbol amber">◷</span></div><strong>{{stats().in_progress}}</strong></div>
+        <div class="metric"><div class="metric-label">Completed <span class="metric-symbol green">✓</span></div><strong>{{stats().done}}</strong></div>
+        <div class="metric progress-card"><div class="metric-label">Completion <span class="metric-symbol green">↗</span></div><strong>{{progress()}}<small class="percent">%</small></strong><div class="progress-track" role="progressbar" aria-label="Task completion" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100"><div [style.width.%]="progress()"></div></div></div>
+      </section>
+      <section class="toolbar" aria-label="Task controls">
+        <div class="segmented"><button [class.on]="view() === 'board'" [attr.aria-pressed]="view() === 'board'" (click)="setView('board')">▥ Board</button><button [class.on]="view() === 'list'" [attr.aria-pressed]="view() === 'list'" (click)="setView('list')">☰ List</button></div>
+        <div class="filters"><label class="search"><span aria-hidden="true">⌕</span><input type="search" placeholder="Find a task…" aria-label="Search tasks" maxlength="150" [(ngModel)]="q" (ngModelChange)="search()"></label>
+          <select aria-label="Filter by priority" [(ngModel)]="priority" (ngModelChange)="filter()"><option value="all">All priorities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+        </div>
+      </section>
+      @if (error()) { <div class="error" role="alert">{{error()}} <button (click)="load()" [disabled]="busy()">Retry</button></div> }
+      @if (loading()) { <div class="loading" role="status">Loading tasks…</div> }
+      @if (!loading() && !error() && total() === 0) {
+        <div class="empty-banner"><span>✦</span><div><strong>{{q || priority !== 'all' || scope() !== 'all' ? 'No matching tasks' : 'A fresh start'}}</strong><p> {{q || priority !== 'all' || scope() !== 'all' ? 'Try another filter or create a task.' : 'Create your first task and make today count.'}}</p></div></div>
+      }
+      @if (view() === 'board') {
+        <div class="board" cdkDropListGroup [attr.aria-busy]="loading()">
+          @for (column of columns; track column.status) {
+            <section class="column" cdkDropList [cdkDropListData]="column.status" [cdkDropListSortingDisabled]="true" [cdkDropListDisabled]="busy() || loading()" (cdkDropListDropped)="drop($event)">
+              <header class="column-head"><div><span class="status-dot" [attr.data-status]="column.status"></span><h2>{{column.label}}</h2><span class="count">{{stats()[column.status]}}</span></div><button class="icon-button" [attr.aria-label]="'Add task to ' + column.label" (click)="openTask(undefined, column.status)" [disabled]="busy()">＋</button></header>
+              
+              @for (task of grouped()[column.status]; track task.id) {
+                <article class="task-card" cdkDrag [cdkDragData]="task" [cdkDragDisabled]="busy() || loading()">
+                  <div class="task-body">
+                    <div class="card-top"><span class="priority" [attr.data-priority]="task.priority"><i></i>{{task.priority}}</span><button class="drag-handle" cdkDragHandle aria-label="Drag task to another column" title="Drag task">⠿</button></div>
+                    <button class="task-title" (click)="openTask(task)">{{task.title}}</button>
+                    @if (task.summary) { <p class="summary">{{task.summary}}</p> }
+                    <div class="card-footer"><span class="due">{{task.dueDate ? (task.dueDate | date:'MMM d') : 'No due date'}}</span><select class="status-picker" [attr.aria-label]="'Change status of ' + task.title" [value]="task.status" (change)="move(task, $any($event.target).value); $any($event.target).value = task.status" [disabled]="busy() || loading()"><option value="todo">To do</option><option value="in_progress">In progress</option><option value="done">Done</option></select></div>
+                  </div>
+                </article>
+              } @empty { @if (!loading()) { <p class="column-empty">No tasks on this page</p> } }
+              <button class="add-inline" (click)="openTask(undefined, column.status)" [disabled]="busy()">＋ Add task</button>
+            </section>
+          }
+        </div>
+      } @else {
+        <div class="list-view" [attr.aria-busy]="loading()">
+          @for (task of tasks(); track task.id) {
+            <article class="list-row task-body"><button class="task-title" (click)="openTask(task)">{{task.title}}</button><span class="priority" [attr.data-priority]="task.priority"><i></i>{{task.priority}}</span><span class="due">{{task.dueDate ? (task.dueDate | date:'MMM d') : 'No due date'}}</span><select [attr.aria-label]="'Change status of ' + task.title" [value]="task.status" (change)="move(task, $any($event.target).value); $any($event.target).value = task.status" [disabled]="busy() || loading()"><option value="todo">To do</option><option value="in_progress">In progress</option><option value="done">Done</option></select></article>
+          }
+        </div>
+      }
+      <footer class="pagination"><span>{{total() ? 'Page ' + page() + ' of ' + totalPages() + ' · ' + total() + ' tasks' : '0 tasks'}}</span><div><button (click)="changePage(-1)" [disabled]="page() <= 1 || loading() || busy()">← Previous</button><button (click)="changePage(1)" [disabled]="page() >= totalPages() || loading() || busy()">Next →</button></div></footer>
+    </div>
+  </main>
+</div>
+<dialog #editor (cancel)="cancelEditor($event)" aria-labelledby="editor-heading">
+  <form class="editor-content" (ngSubmit)="save()">
+    <header class="editor-head"><div><h2 id="editor-heading">{{editingId ? 'Edit task' : 'Create a task'}}</h2></div><button type="button" class="icon-button" aria-label="Close task editor" (click)="closeEditor()" [disabled]="busy()">×</button></header>
+    <label>Title<input name="title" [(ngModel)]="draft.title" required maxlength="150" placeholder="What needs to get done?" autofocus></label>
+    <label>Description<textarea name="summary" rows="4" [(ngModel)]="draft.summary" maxlength="5000" placeholder="Add details, notes or next steps"></textarea></label>
+    <div class="field-grid"><label>Status<select name="status" [(ngModel)]="draft.status"><option value="todo">To do</option><option value="in_progress">In progress</option><option value="done">Done</option></select></label><label>Priority<select name="priority" [(ngModel)]="draft.priority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label></div>
+    <label>Due date<input type="date" name="dueDate" [(ngModel)]="draft.dueDate"></label>
+    @if (formError) { <p class="error" role="alert">{{formError}}</p> }
+    <footer class="editor-footer">@if (editingId) { <button type="button" class="delete" (click)="remove()" [disabled]="busy()">Delete task</button> }<div><button type="button" class="secondary" (click)="closeEditor()" [disabled]="busy()">Cancel</button><button type="submit" class="primary" [disabled]="busy()">{{busy() ? 'Saving…' : 'Save task'}}</button></div></footer>
+  </form>
+</dialog>
+@if (toast()) { <div class="toast" role="status"><span>✓</span>{{toast()}}</div> }
