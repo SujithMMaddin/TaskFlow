@@ -1,18 +1,11 @@
-/* You can add global styles to this file, and also import other style files */
-/* You can add global styles to this file, and also import other style files */
-* {
-  box-sizing: border-box;
-}
-
-html {
-  height: 100%;
-}
-
-body {
-  font-family: "Poppins", sans-serif;
-  background: radial-gradient(circle at top left, #181023, #0b0519);
-  color: #c3b3d8;
-  margin: 0;
-  padding: 0;
-  height: 100%;
-}
+*{box-sizing:border-box}
+html{min-height:100%;color-scheme:light}
+body{margin:0;background:#f7f7f2;color:#232d27;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #e4ae65;outline-offset:3px}
+.cdk-drag-preview{box-sizing:border-box;border-radius:12px;box-shadow:0 16px 36px #14251d30;background:white}
+.cdk-drag-placeholder{opacity:.24}
+.cdk-drag-animating{transition:transform .22s cubic-bezier(.2,.7,.3,1)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
