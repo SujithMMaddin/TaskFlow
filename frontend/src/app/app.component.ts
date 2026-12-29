@@ -21,7 +21,7 @@ import { HealthService } from './core/services/health.service';
 export class AppComponent implements OnInit {
 
   users = DUMMY_USERS;
-  selectedUser!: User;
+  selectedUser?: User;
 
   private healthService = inject(HealthService);
 
