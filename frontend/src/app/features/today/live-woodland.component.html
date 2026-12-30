@@ -1,12 +1,12 @@
 <canvas #surface aria-hidden="true" [class.hidden]="status()!=='webgl'"></canvas>
 @if(status()!=='webgl'){
-  <svg viewBox="0 0 1000 420" preserveAspectRatio="xMidYMid slice" class="fallback-world" [class.still]="still()" aria-hidden="true">
+  <svg viewBox="0 0 1000 420" preserveAspectRatio="xMidYMid slice" class="fallback-world" [attr.data-theme]="state().theme" [attr.data-accent]="state().accent" [attr.data-stage]="state().stage" [class.still]="still()" aria-hidden="true">
     <defs>
-      <linearGradient id="fallback-sky" x2="0" y2="1"><stop stop-color="#90b8a8"/><stop offset="1" stop-color="#dfd09a"/></linearGradient>
+      <linearGradient id="fallback-sky" x2="0" y2="1"><stop [attr.stop-color]="state().theme==='dark'?(state().accent==='blue'?'#172d56':state().accent==='teal'?'#12483e':'#193949'):(state().accent==='blue'?'#6abffa':state().accent==='teal'?'#68d8c9':'#8cce9c')"/><stop offset="1" [attr.stop-color]="state().theme==='dark'?(state().accent==='blue'?'#4d7299':state().accent==='teal'?'#39998a':'#567568'):(state().accent==='blue'?'#addffc':state().accent==='teal'?'#aae5cf':'#f0d899')"/></linearGradient>
       <linearGradient id="fallback-land" x2="0" y2="1"><stop stop-color="#5d8256"/><stop offset="1" stop-color="#203f36"/></linearGradient>
     </defs>
     <rect width="1000" height="420" fill="url(#fallback-sky)"/>
-    <circle cx="812" cy="89" r="43" fill="#f5d997" opacity=".85"/>
+    <circle cx="812" cy="89" r="43" [attr.fill]="state().theme==='dark'?'#c5dce9':'#f5d997'" opacity=".85"/>
     <path d="M0 242L145 76 265 204 379 106 525 225 650 88 792 199 916 95 1000 181V420H0Z" fill="#779b89"/>
     <path d="M0 270Q122 184 256 241T526 225T802 217T1000 235V420H0Z" fill="#3f6c57"/>
     <path d="M0 295Q360 222 630 281T1000 245V420H0Z" fill="url(#fallback-land)"/>
@@ -17,12 +17,16 @@
         <path d="M0 44L-60 168H60ZM0 97L-75 216H75ZM0 155L-90 261H90Z" fill="#315b43"/>
       </g></g>
     }
-    @if(state().chapter===0){<path d="M800 149L905 304H693Z" fill="#e2ba80" stroke="#6e5435" stroke-width="3"/><path d="M800 149L805 304H750Z" fill="#6d513a"/><path d="M831 318q8-30 17-3t15-10q10 30-14 35q-23-3-18-22" fill="#f7ad49"/>}
-    @else if(state().chapter===1){<path d="M475 307Q738 274 1000 312V345Q731 310 475 343Z" fill="#79b8b4"/><path d="M637 301L749 300 778 354 607 353Z" fill="#916d44" stroke="#e0b981" stroke-width="8"/>}
-    @else if(state().chapter===2){<path d="M736 303V186A65 65 0 0 1 866 186V303H837V189A36 36 0 0 0 765 189V303Z" fill="#a8ac91" stroke="#677d6e" stroke-width="4"/>}
+    @if(state().stage==='departure'){<path d="M800 149L905 304H693Z" fill="#e2ba80" stroke="#6e5435" stroke-width="3"/><path d="M800 149L805 304H750Z" fill="#6d513a"/><path d="M831 318q8-30 17-3t15-10q10 30-14 35q-23-3-18-22" fill="#f7ad49"/>}
+    @else if(state().stage==='travelling'){<path d="M475 307Q738 274 1000 312V345Q731 310 475 343Z" fill="#79b8b4"/><path d="M637 301L749 300 778 354 607 353Z" fill="#916d44" stroke="#e0b981" stroke-width="8"/>}
+    @else if(state().stage==='rest'){<path d="M736 303V186A65 65 0 0 1 866 186V303H837V189A36 36 0 0 0 765 189V303Z" fill="#a8ac91" stroke="#677d6e" stroke-width="4"/>}
     @else{<path d="M782 300l20-29h61l17 29ZM804 270l12-23h40l7 23ZM819 247l9-19h22l5 19Z" fill="#aead8e"/><path d="M885 300V185l47 20-47 24" fill="#e7bd6f" stroke="#876744" stroke-width="4"/>}
     @for(i of [0,1,2,3,4,5,6,7,8,9,10,11];track i){<circle class="spark" [style.animation-delay.ms]="i*260" [attr.cx]="510+i*38%448" [attr.cy]="83+i*71%290" r="2.2" fill="#ffe49d"/>}
-    <g transform="translate(765 292) scale(1.05)">
+    <path d="M620 284v-52m100 52v-52" stroke="#9c8a60" stroke-width="8"/>
+    @if(state().stage==='departure'){<path d="M620 244H720M620 263H720" stroke="#a17d4c" stroke-width="8"/>}
+    @else{<path d="M620 244l-28-20M720 244l28-20" stroke="#a17d4c" stroke-width="8"/><path d="M670 270Q671 333 728 420" stroke="#dbe7a0" stroke-width="6" opacity=".8" fill="none"/>}
+    @if(state().stage==='arrival'){<circle cx="670" cy="218" r="20" fill="#ffd66c" opacity=".8"/>}
+    <g data-fallback-pip [attr.transform]="state().stage==='travelling'?'translate(720 255) scale(1.05)':state().stage==='arrival'?'translate(800 276) scale(1.05)':'translate(765 292) scale(1.05)'">
       <g class="pip" [class.cheer]="state().mood==='excited'" [class.sad]="state().mood==='sad'" [class.wave]="wave()">
         <ellipse cx="0" cy="81" rx="40" ry="9" fill="#142c25" opacity=".35"/>
         <path d="M-28 37Q-57 23-46 49M28 37Q57 23 46 49" fill="none" stroke="#e6b45e" stroke-width="10" stroke-linecap="round"/>

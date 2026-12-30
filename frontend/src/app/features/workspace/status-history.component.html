@@ -1,0 +1,24 @@
+<section class="status-history" [attr.aria-label]="day()?'Status changes on selected day':'Task status history'">
+ <header class="history-heading"><div><h2>{{day()?'Status changes':'Status history'}}</h2><p>{{day()?'Updates recorded on this date.':'A timeline of this task’s status changes.'}}</p></div><span class="count">{{data()?.pagination?.total??0}}</span></header>
+ @if(error()){<p class="error" role="alert">{{error()}} <button type="button" (click)="reload.set(reload()+1)">Retry</button></p>}
+ @else if(loading()){<p class="muted" role="status">Loading status history…</p>}
+ @else{
+  <div class="history-list">
+   @for(event of data()?.events??[];track event.id){
+    <article class="history-entry" [attr.data-to-status]="event.toStatus">
+     <span class="history-icon" aria-hidden="true">
+      @if(event.toStatus==='done'){<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 10 4 4 8-8" stroke-linecap="round" stroke-linejoin="round"/></svg>}
+      @else if(event.toStatus==='in_progress'){<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="6"/><path d="M10 6v4l3 2" stroke-linecap="round"/></svg>}
+      @else{<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 8a6 6 0 1 1 1.5 6M5 8V3M5 8h5" stroke-linecap="round" stroke-linejoin="round"/></svg>}
+     </span>
+     <div class="history-content">
+      @if(day()){<button class="task-link" type="button" (click)="openTask.emit({id:event.taskId,title:event.taskTitle})" [disabled]="busy()">{{event.taskTitle}}</button>}
+      <div class="transition"><span class="from-status">{{label(event.fromStatus)}}</span><svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round"/></svg><strong class="to-status">{{label(event.toStatus)}}</strong></div>
+      <time [attr.datetime]="event.changedAt">{{timestamp(event.changedAt)}}</time>
+     </div>
+    </article>
+   }@empty{<p class="muted">{{day()?'No recorded status changes on this day.':'No status changes recorded yet.'}}</p>}
+  </div>
+  @if((data()?.pagination?.totalPages??0)>1){<div class="history-pages"><button (click)="page.set(page()-1)" [disabled]="page()<=1||busy()">Newer</button><span>Page {{page()}} / {{data()?.pagination?.totalPages}}</span><button (click)="page.set(page()+1)" [disabled]="page()>=(data()?.pagination?.totalPages??0)||busy()">Older</button></div>}
+ }
+</section>

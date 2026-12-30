@@ -9,7 +9,7 @@
       <section class="panel agenda">
         <header class="panel-header"><div><h2>Today's agenda</h2><p>Due or overdue, plus work already in progress.</p></div><button class="small outline" type="button" (click)="newTask.emit(d.day)" [disabled]="saving()||loading()" aria-label="Create task for today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> New task</button></header>
         @for(task of d.tasks;track task.id){
-          <article class="agenda-row"><button class="complete-task" type="button" [disabled]="saving()||loading()" (click)="complete(task)" [attr.aria-label]="'Complete '+task.title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 12 4 4 8-8"/></svg></button>
+          <article class="agenda-row"><button class="complete-task" type="button" [disabled]="saving()||loading()" (click)="advance(task)" [attr.data-stage]="task.status" [attr.title]="task.status==='todo'?'Start task':'Complete task'" [attr.aria-label]="(task.status==='todo'?'Start ':'Complete ')+task.title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path [attr.d]="task.status==='todo'?'M9 5l11 7-11 7Z':'m6 12 4 4 8-8'" stroke-linejoin="round"/></svg></button>
             <button class="task-link" (click)="openTask.emit(task)" type="button"><strong>{{task.title}}</strong><span>{{task.status==='in_progress'?'In progress':(task.dueDate===d.day?'Due today':(task.dueDate && d.day > task.dueDate?'Overdue':'To do'))}}</span></button>
             <span class="priority" [attr.data-priority]="task.priority"><i></i>{{task.priority}}</span>
           </article>
@@ -23,7 +23,7 @@
         @if(formOpen()){
           <form class="habit-form" (ngSubmit)="addHabit()">
             <label>Habit name<input name="name" [(ngModel)]="draft.name" maxlength="100" required placeholder="e.g. Read or practise"/></label>
-            <div class="form-row"><label>Daily target<input type="number" name="target" [(ngModel)]="draft.target" min="1" max="1000" step="1" required/></label><label>Unit<select name="unit" [(ngModel)]="draft.unit"><option value="glasses">Glasses</option><option value="pages">Pages</option><option value="minutes">Minutes</option><option value="times">Times</option></select></label></div>
+            <div class="form-row"><label>Daily target<input type="number" name="target" [(ngModel)]="draft.target" min="1" max="1000" step="1" required/></label><div class="unit-label"><span>Unit</span><app-habit-unit-select [value]="draft.unit" (valueChange)="draft.unit=$event" [disabled]="saving()||loading()"/></div></div>
             <button class="small filled" type="submit" [disabled]="saving()||loading()">Create habit</button>
           </form>
         }

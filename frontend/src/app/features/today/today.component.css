@@ -2,3 +2,5 @@
 @media(max-width:1050px){.daily-grid{grid-template-columns:1fr}.habit-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.today-root{gap:11px}.panel{padding:12px}.habit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.today-totals{gap:8px}.habit-art{width:40px;height:40px}.habit-visual{gap:5px}.habit-value>strong{font-size:19px}.habit-head strong{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.habit-card,.habit-progress>span,.bar-track>div,.habit-visual .water-fill{transition:none}}
+
+.complete-task svg{opacity:1}.complete-task[data-stage=todo]{color:var(--tf-accent)}.complete-task[data-stage=in_progress]{background:var(--tf-accent-soft);border-color:var(--tf-green)}.complete-task[data-stage=todo] svg{width:14px;height:14px}.unit-label{display:grid;gap:4px;min-width:0;font-size:11px;font-weight:650}

@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, DestroyRef, inject, output, computed, signal } from '@angular/core';
+import { HabitUnitSelectComponent } from './habit-unit-select.component';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -9,7 +10,7 @@ import { TaskApiService, Task } from '../workspace/task-api.service';
 
 @Component({
  selector:'app-today',standalone:true,changeDetection:ChangeDetectionStrategy.OnPush,
- imports:[FormsModule,DatePipe],templateUrl:'./today.component.html',styleUrl:'./today.component.css'
+ imports:[FormsModule,DatePipe,HabitUnitSelectComponent],templateUrl:'./today.component.html',styleUrl:'./today.component.css'
 })
 export class TodayComponent {
  private api=inject(ExpeditionStateService);
@@ -39,7 +40,7 @@ export class TodayComponent {
    error:e=>{this.saving.set(false);this.localError.set(e?.error?.message||'Could not save your changes. Please retry.');}
   });
  }
- complete(task:Task){this.mutate(this.taskApi.update(task.id,{status:'done'}),'Task completed. Progress saved.',()=>this.taskChanged.emit());}
+ advance(task:Task){if(task.status==='done')return;const status=task.status==='todo'?'in_progress':'done';this.mutate(this.taskApi.update(task.id,{status}),status==='in_progress'?'Task started. Your trail is open.':'Task completed. Progress saved.',()=>this.taskChanged.emit());}
  changeHabit(habit:Habit,delta:number){
   const d=this.data();if(!d)return;
   const value=Math.max(0,Math.min(10000,habit.value+delta));if(value===habit.value)return;

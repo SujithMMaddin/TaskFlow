@@ -17,10 +17,11 @@
         @for(entry of item.notes;track entry.id){<article class="note"><div class="timeline-dot"></div><div><div class="note-meta"><strong>{{entry.progress}}% progress</strong><time>{{entry.createdAt|date:'MMM d, h:mm a'}}</time></div><p>{{entry.body}}</p></div></article>}@empty{<p class="muted">Your progress updates will appear here.</p>}
         @if(item.pagination.totalPages>1){<div class="note-pages"><button class="button" [disabled]="page<=1||loading()||saving()" (click)="changePage(-1)">Previous</button><span>Page {{page}} / {{item.pagination.totalPages}}</span><button class="button" [disabled]="page>=item.pagination.totalPages||loading()||saving()" (click)="changePage(1)">Next</button></div>}
       </section>
+      <div class="journal-side"><app-status-history [taskId]="item.task.id" [refresh]="refresh+historyRefresh()" [busy]="saving()"/>
       <section class="panel files-panel"><div class="panel-top"><div><h2>Documents</h2><p>Files linked only to this task.</p></div><span class="tag">{{item.files.length}} / 10</span></div>
         <label class="upload" [class.disabled]="saving()||loading()||item.files.length>=10"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4" stroke-linecap="round" stroke-linejoin="round"/></svg><strong>Choose a file</strong><span>Documents or images · max 5 MB</span><input #fileInput type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv,.png,.jpg,.jpeg" (change)="upload($event)" [disabled]="saving()||loading()||item.files.length>=10"></label>
         @for(file of item.files;track file.id){<div class="file-row"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" stroke-linejoin="round" stroke-linecap="round"/></svg><a [href]="fileUrl(file)" download>{{file.filename}}<small>{{size(file.sizeBytes)}} · {{file.createdAt|date:'MMM d'}}</small></a><button class="remove-file" (click)="deleteFile(file)" [disabled]="saving()||loading()" [attr.aria-label]="'Remove '+file.filename">×</button></div>}@empty{<p class="muted">No documents attached.</p>}
-      </section>
+      </section></div>
     </div>
     @if(notice()){<p class="notice" role="status">{{notice()}}</p>}
   }

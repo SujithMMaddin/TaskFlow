@@ -15,3 +15,8 @@ canvas.hidden{visibility:hidden}
 @keyframes float{to{transform:translateY(-5px)}}
 @keyframes cheer{to{transform:translateY(-18px) rotate(8deg)}}
 @media(prefers-reduced-motion:reduce){.fallback-world *{animation:none!important}}
+
+.fallback-world[data-theme=dark]{filter:brightness(.85) saturate(.86)}
+[data-fallback-pip]{pointer-events:auto;cursor:pointer}
+
+.fallback-world[data-theme=light]{filter:saturate(1.16)}

@@ -8,43 +8,54 @@
     <nav aria-label="Workspace navigation">
       <button class="nav-link today-nav" [class.active]="todayView()&&!journalId()" [attr.aria-current]="todayView()&&!journalId()?'page':null" (click)="selectToday()" [disabled]="busy()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2 2m8.8 8.8 2 2M18.4 5.6l-2 2M7.6 16.4l-2 2" stroke-linecap="round"/><circle cx="12" cy="12" r="4.4"/></svg>Today</button>
       @for (section of sections; track section.value) {
-        <button class="nav-link" [class.active]="!todayView() && !journalId() && scope() === section.value" [attr.aria-current]="!todayView() && !journalId() && scope() === section.value ? 'page' : null" (click)="selectScope(section.value)" [disabled]="busy()">
+        <button class="nav-link" [class.active]="!todayView() && !journalId() && !calendarView() && !teamsView() && scope() === section.value" [attr.aria-current]="!todayView() && !journalId() && !calendarView() && !teamsView() && scope() === section.value ? 'page' : null" (click)="selectScope(section.value)" [disabled]="busy()">
           <svg [lucideIcon]="section.value === 'all' ? icons.board : section.value === 'today' ? icons.date : icons.done" [size]="17"></svg>{{section.label}}
         </button>
       }
+      <button class="nav-link calendar-nav" [class.active]="calendarView()" [attr.aria-current]="calendarView()?'page':null" (click)="selectCalendar()" [disabled]="busy()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 14h2m4 0h2M8 17h2m4 0h2" stroke-linecap="round"/></svg>Calendar</button>
+      <button class="nav-link teams-nav" [class.active]="teamsView()" [attr.aria-current]="teamsView()?'page':null" (click)="selectTeams()" [disabled]="busy()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v3" stroke-linecap="round"/></svg>Teams</button>
     </nav>
     <div class="sidebar-pages">
       <div class="workspace-label pages-label"><span>Task pages</span><button class="icon-button" title="Create task" aria-label="Create task" (click)="openTask()" [disabled]="busy()"><svg [lucideIcon]="icons.plus" [size]="15"></svg></button></div>
-      @if(sidebarLoading()&&!sidebarTasks().length){<p class="side-empty">Loading pages…</p>}
-      @if(sidebarError()){<button class="side-retry" (click)="loadSidebar()">Retry task pages</button>}
-      @for(task of sidebarTasks();track task.id){
-        <button class="page-link" [class.active]="journalId()===task.id" [class.finished]="task.status==='done'" (click)="openPage(task)" [attr.title]="task.title" [attr.aria-current]="journalId()===task.id?'page':null" [disabled]="busy()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" width="16" height="16" aria-hidden="true"><path d="M5 2.5h6l4 4v11H5zM11 2.5V7h4M7.5 10h5M7.5 13h5" stroke-linejoin="round" stroke-linecap="round"/></svg><span>{{task.title}}</span></button>
-      }@empty{<p class="side-empty">Create a task to start its page.</p>}
-      @if(sidebarTotalPages()>1){<div class="side-pagination"><button class="icon-button" aria-label="Previous task pages" (click)="changeSidebar(-1)" [disabled]="sidebarPage()<=1||sidebarLoading()"><svg [lucideIcon]="icons.previous" [size]="15"></svg></button><span>{{sidebarPage()}} / {{sidebarTotalPages()}}</span><button class="icon-button" aria-label="Next task pages" (click)="changeSidebar(1)" [disabled]="sidebarPage()>=sidebarTotalPages()||sidebarLoading()"><svg [lucideIcon]="icons.next" [size]="15"></svg></button></div>}
+      <div #pageScroller class="task-page-scroll" tabindex="0" role="region" aria-label="Task pages, scroll for more" [attr.aria-busy]="sidebarLoading()" (scroll)="loadMoreIfNear()">
+        @for(task of sidebarTasks();track task.id){
+          <button class="page-link" [class.active]="journalId()===task.id" [class.finished]="task.status==='done'" (click)="openPage(task)" [attr.title]="task.title" [attr.aria-current]="journalId()===task.id?'page':null" [disabled]="busy()"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" width="16" height="16" aria-hidden="true"><path d="M5 2.5h6l4 4v11H5zM11 2.5V7h4M7.5 10h5M7.5 13h5" stroke-linejoin="round" stroke-linecap="round"/></svg><span>{{task.title}}</span></button>
+        }@empty{ @if(!sidebarLoading()&&!sidebarError()){<p class="side-empty">Create a task to start its page.</p>} }
+        @if(sidebarLoading()){<p class="side-empty" role="status">Loading task pages…</p>}
+        @if(sidebarError()){<button class="side-retry" (click)="retrySidebar()">Retry task pages</button>}
+        @else if(!sidebarLoading() && sidebarPage()<sidebarTotalPages()){
+          <button class="side-load-more" (click)="loadNextSidebar()">Load more</button>
+        }
+      </div>
     </div>
     <div class="rail-footer">
       <button class="nav-link utilities" (click)="toggleFocus()" [attr.aria-pressed]="focusMode()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M9 9h6v6H9z" stroke-linecap="round" stroke-linejoin="round"/></svg>{{focusMode()?'Exit workspace focus':'Workspace focus'}}</button>
       <button class="nav-link utilities" (click)="toggleSettings()" [attr.aria-expanded]="showSettings()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round"/><circle cx="9" cy="6" r="2" fill="var(--tf-surface)"/><circle cx="15" cy="12" r="2" fill="var(--tf-surface)"/><circle cx="8" cy="18" r="2" fill="var(--tf-surface)"/></svg>Appearance</button>
-      @if(showSettings()){<section class="preferences" aria-label="Workspace appearance"><label>Theme</label><div class="preference-row"><button [class.chosen]="theme()==='light'" (click)="setTheme('light')">Light</button><button [class.chosen]="theme()==='dark'" (click)="setTheme('dark')">Dark</button></div><label>Accent</label><div class="preference-row"><button [class.chosen]="accent()==='sage'" (click)="setAccent('sage')">Sage</button><button [class.chosen]="accent()==='blue'" (click)="setAccent('blue')">Blue</button><button [class.chosen]="accent()==='teal'" (click)="setAccent('teal')">Teal</button></div><label class="density"><input type="checkbox" [checked]="compact()" (change)="toggleCompact()"> Compact cards</label></section>}
+      @if(showSettings()){<section class="preferences" aria-label="Workspace appearance"><label>Theme</label><div class="preference-row"><button [class.chosen]="theme()==='light'" (click)="setTheme('light')">Light</button><button [class.chosen]="theme()==='dark'" (click)="setTheme('dark')">Dark</button></div><label>Accent</label><div class="preference-row"><button [class.chosen]="accent()==='sage'" (click)="setAccent('sage')">Sage</button><button [class.chosen]="accent()==='blue'" (click)="setAccent('blue')">Blue</button><button [class.chosen]="accent()==='teal'" (click)="setAccent('teal')">Teal</button></div><label class="density"><input type="checkbox" [checked]="compact()" (change)="toggleCompact()"> Compact cards</label><label class="density"><input type="checkbox" [checked]="sceneMotion()" (change)="toggleSceneMotion()"> Scene animations</label></section>}
       <div class="profile"><span class="avatar">D</span><div><strong>Demo workspace</strong><small>Local development</small></div></div>
     </div>
   </aside>
   <main>
     <header class="topbar">
-      <div class="breadcrumb"><span>Workspace</span><svg [lucideIcon]="icons.next" [size]="13"></svg><strong>{{journalId() ? 'Task page' : todayView() ? 'Today' : title}}</strong></div>
+      <div class="breadcrumb"><span>Workspace</span><svg [lucideIcon]="icons.next" [size]="13"></svg><strong>{{journalId() ? 'Task page' : calendarView() ? 'Calendar' : teamsView() ? 'Teams' : todayView() ? 'Today' : title}}</strong></div>
       <span class="date"><svg [lucideIcon]="icons.date" [size]="15"></svg>{{today | date:'EEEE, MMM d'}}</span>
       <span class="scroll-progress" aria-hidden="true"></span>
     </header>
     <div class="content" cdkScrollable>
       <div class="content-inner">
-        @if(expedition.data();as d){
+        @if(!calendarView()&&!teamsView()) { @if(expedition.data();as d){
           <div class="expedition-shell" [class.compact-expedition]="!todayView()||!!journalId()">
-            <app-expedition-scene [data]="d" [change]="expedition.change()" [greeting]="greeting" [compact]="!todayView()||!!journalId()" [stale]="!!expedition.error()" (viewJourney)="selectToday()" (retry)="expedition.refresh()"/>
+            <app-expedition-scene [data]="d" [change]="expedition.change()" [greeting]="greeting" [theme]="theme()" [accent]="accent()" [paused]="!sceneMotion()" [compact]="!todayView()||!!journalId()" [stale]="!!expedition.error()" (viewJourney)="selectToday()" (retry)="expedition.refresh()"/>
           </div>
         }@else if(!todayView()&&expedition.error()){
           <button class="expedition-retry" type="button" (click)="expedition.refresh()">Expedition unavailable · Retry</button>
         }
-        @if(journalId();as id){<app-task-journal [taskId]="id" [refresh]="journalRefresh()" (edit)="openTask($event)" (changed)="refreshWorkspace()" (back)="selectScope('all')"></app-task-journal>}@else if(todayView()){<app-today (newTask)="openTask(undefined,$event)" (openTask)="openPage($event)" (openBoard)="selectScope('all')" (taskChanged)="loadSidebar()"></app-today>}@else{
+        }
+        @if(calendarView()){
+          @defer (on immediate){<app-calendar [refresh]="calendarRefresh()" [busy]="busy()" [mutationError]="error()" (newTask)="openTask(undefined,$event)" (edit)="openTask($event)" (openPage)="openPage($event)" (statusChange)="calendarMove($event.task,$event.status)"/>} @placeholder {<p class="loading">Loading calendar…</p>}
+        }@else if(teamsView()){
+          @defer (on immediate){<app-teams/>} @placeholder {<p class="loading">Loading Teams…</p>}
+        }@else if(journalId()){<app-task-journal [taskId]="journalId()!" [refresh]="journalRefresh()" (edit)="openTask($event)" (changed)="refreshWorkspace()" (back)="selectScope('all')"></app-task-journal>}@else if(todayView()){<app-today (newTask)="openTask(undefined,$event)" (openTask)="openPage($event)" (openBoard)="selectScope('all')" (taskChanged)="loadSidebar()"></app-today>}@else{
         <div class="intro">
           <div><h1><span class="heading-wrap"><span class="heading-text">{{title}}</span><span class="heading-motion" aria-hidden="true" hidden></span></span></h1><p>{{scope()==='done'?total()+' completed tasks':openCount()+' open · '+stats().done+' completed'}}</p></div>
           @if(scope()!=='done'){<button class="primary new-task" (click)="openTask()" [disabled]="busy()" aria-keyshortcuts="N"><svg [lucideIcon]="icons.plus" [size]="18"></svg> New task <kbd aria-hidden="true">N</kbd></button>}
@@ -65,7 +76,7 @@
           </div>}@else{<span class="list-heading">Completed tasks</span>}
           <div class="filters">
             <label class="search"><svg [lucideIcon]="icons.search" [size]="17"></svg><input type="search" placeholder="Find a task… (Ctrl+K)" aria-label="Search tasks" maxlength="150" [(ngModel)]="q" (ngModelChange)="search()" [disabled]="busy()"></label>
-            <select aria-label="Filter by priority" [(ngModel)]="priority" (ngModelChange)="filter()" [disabled]="busy()"><option value="all">All priorities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+            <app-priority-filter [value]="priority" [disabled]="busy()" (changed)="priority=$event;filter()"/>
             @if (q || priority !== 'all') { <button class="clear" (click)="clearFilters()" [disabled]="busy()">Clear filters</button> }
           </div>
         </section>
