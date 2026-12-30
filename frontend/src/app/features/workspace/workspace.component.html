@@ -1,13 +1,14 @@
 <div class="shell" [class.comfortable]="!compact()" [class.focus-mode]="focusMode()">
   <aside class="sidebar">
-    <a class="brand" href="#" (click)="$event.preventDefault(); selectScope('all')">
+    <a class="brand" href="#" (click)="$event.preventDefault(); selectToday()">
       <span class="brand-icon"><svg [lucideIcon]="icons.logo" [size]="22"></svg></span>
       <span>TaskFlow<em>.</em></span>
     </a>
     <div class="workspace-label">WORKSPACE</div>
-    <nav aria-label="Task views">
+    <nav aria-label="Workspace navigation">
+      <button class="nav-link today-nav" [class.active]="todayView()&&!journalId()" [attr.aria-current]="todayView()&&!journalId()?'page':null" (click)="selectToday()" [disabled]="busy()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2 2m8.8 8.8 2 2M18.4 5.6l-2 2M7.6 16.4l-2 2" stroke-linecap="round"/><circle cx="12" cy="12" r="4.4"/></svg>Today</button>
       @for (section of sections; track section.value) {
-        <button class="nav-link" [class.active]="!journalId() && scope() === section.value" [attr.aria-current]="!journalId() && scope() === section.value ? 'page' : null" (click)="selectScope(section.value)" [disabled]="busy()">
+        <button class="nav-link" [class.active]="!todayView() && !journalId() && scope() === section.value" [attr.aria-current]="!todayView() && !journalId() && scope() === section.value ? 'page' : null" (click)="selectScope(section.value)" [disabled]="busy()">
           <svg [lucideIcon]="section.value === 'all' ? icons.board : section.value === 'today' ? icons.date : icons.done" [size]="17"></svg>{{section.label}}
         </button>
       }
@@ -22,33 +23,40 @@
       @if(sidebarTotalPages()>1){<div class="side-pagination"><button class="icon-button" aria-label="Previous task pages" (click)="changeSidebar(-1)" [disabled]="sidebarPage()<=1||sidebarLoading()"><svg [lucideIcon]="icons.previous" [size]="15"></svg></button><span>{{sidebarPage()}} / {{sidebarTotalPages()}}</span><button class="icon-button" aria-label="Next task pages" (click)="changeSidebar(1)" [disabled]="sidebarPage()>=sidebarTotalPages()||sidebarLoading()"><svg [lucideIcon]="icons.next" [size]="15"></svg></button></div>}
     </div>
     <div class="rail-footer">
-      <button class="nav-link utilities" (click)="toggleFocus()" [attr.aria-pressed]="focusMode()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M9 9h6v6H9z" stroke-linecap="round" stroke-linejoin="round"/></svg>{{focusMode()?'Exit focus mode':'Focus mode'}}</button>
+      <button class="nav-link utilities" (click)="toggleFocus()" [attr.aria-pressed]="focusMode()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M9 9h6v6H9z" stroke-linecap="round" stroke-linejoin="round"/></svg>{{focusMode()?'Exit workspace focus':'Workspace focus'}}</button>
       <button class="nav-link utilities" (click)="toggleSettings()" [attr.aria-expanded]="showSettings()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round"/><circle cx="9" cy="6" r="2" fill="var(--tf-surface)"/><circle cx="15" cy="12" r="2" fill="var(--tf-surface)"/><circle cx="8" cy="18" r="2" fill="var(--tf-surface)"/></svg>Appearance</button>
-      @if(showSettings()){<section class="preferences" aria-label="Workspace appearance"><label>Theme</label><div class="preference-row"><button [class.chosen]="theme()==='light'" (click)="setTheme('light')">Light</button><button [class.chosen]="theme()==='dark'" (click)="setTheme('dark')">Dark</button></div><label>Accent</label><div class="preference-row"><button [class.chosen]="accent()==='blue'" (click)="setAccent('blue')">Blue</button><button [class.chosen]="accent()==='teal'" (click)="setAccent('teal')">Teal</button></div><label class="density"><input type="checkbox" [checked]="compact()" (change)="toggleCompact()"> Compact cards</label></section>}
+      @if(showSettings()){<section class="preferences" aria-label="Workspace appearance"><label>Theme</label><div class="preference-row"><button [class.chosen]="theme()==='light'" (click)="setTheme('light')">Light</button><button [class.chosen]="theme()==='dark'" (click)="setTheme('dark')">Dark</button></div><label>Accent</label><div class="preference-row"><button [class.chosen]="accent()==='sage'" (click)="setAccent('sage')">Sage</button><button [class.chosen]="accent()==='blue'" (click)="setAccent('blue')">Blue</button><button [class.chosen]="accent()==='teal'" (click)="setAccent('teal')">Teal</button></div><label class="density"><input type="checkbox" [checked]="compact()" (change)="toggleCompact()"> Compact cards</label></section>}
       <div class="profile"><span class="avatar">D</span><div><strong>Demo workspace</strong><small>Local development</small></div></div>
     </div>
   </aside>
   <main>
     <header class="topbar">
-      <div class="breadcrumb"><span>Workspace</span><svg [lucideIcon]="icons.next" [size]="13"></svg><strong>{{journalId() ? 'Task page' : title}}</strong></div>
+      <div class="breadcrumb"><span>Workspace</span><svg [lucideIcon]="icons.next" [size]="13"></svg><strong>{{journalId() ? 'Task page' : todayView() ? 'Today' : title}}</strong></div>
       <span class="date"><svg [lucideIcon]="icons.date" [size]="15"></svg>{{today | date:'EEEE, MMM d'}}</span>
       <span class="scroll-progress" aria-hidden="true"></span>
     </header>
     <div class="content" cdkScrollable>
       <div class="content-inner">
-        @if(journalId();as id){<app-task-journal [taskId]="id" [refresh]="journalRefresh()" (edit)="openTask($event)" (changed)="refreshWorkspace()" (back)="selectScope('all')"></app-task-journal>}@else{
+        @if(expedition.data();as d){
+          <div class="expedition-shell" [class.compact-expedition]="!todayView()||!!journalId()">
+            <app-expedition-scene [data]="d" [change]="expedition.change()" [greeting]="greeting" [compact]="!todayView()||!!journalId()" [stale]="!!expedition.error()" (viewJourney)="selectToday()" (retry)="expedition.refresh()"/>
+          </div>
+        }@else if(!todayView()&&expedition.error()){
+          <button class="expedition-retry" type="button" (click)="expedition.refresh()">Expedition unavailable · Retry</button>
+        }
+        @if(journalId();as id){<app-task-journal [taskId]="id" [refresh]="journalRefresh()" (edit)="openTask($event)" (changed)="refreshWorkspace()" (back)="selectScope('all')"></app-task-journal>}@else if(todayView()){<app-today (newTask)="openTask(undefined,$event)" (openTask)="openPage($event)" (openBoard)="selectScope('all')" (taskChanged)="loadSidebar()"></app-today>}@else{
         <div class="intro">
           <div><h1><span class="heading-wrap"><span class="heading-text">{{title}}</span><span class="heading-motion" aria-hidden="true" hidden></span></span></h1><p>{{scope()==='done'?total()+' completed tasks':openCount()+' open · '+stats().done+' completed'}}</p></div>
           @if(scope()!=='done'){<button class="primary new-task" (click)="openTask()" [disabled]="busy()" aria-keyshortcuts="N"><svg [lucideIcon]="icons.plus" [size]="18"></svg> New task <kbd aria-hidden="true">N</kbd></button>}
         </div>
         @if(scope()!=='done'&&!focusMode()){<section class="metrics" aria-label="Task summary for selected filters">
-          <div class="metric progress-card">
+          @if(total()>0 && scope()==='all'){<div class="metric progress-card">
             <div><div class="metric-label">Completion</div><strong>{{progress()}}<small class="percent">%</small></strong><small>{{stats().done}} of {{total()}} tasks</small></div>
             <div class="progress-ring" role="progressbar" aria-label="Task completion" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100"><svg class="ring-svg" viewBox="0 0 80 80" aria-hidden="true"><g transform="rotate(-90 40 40)"><circle class="ring-track" cx="40" cy="40" r="31" fill="none" stroke-width="5"></circle><circle class="progress-arc" cx="40" cy="40" r="31" fill="none" stroke-width="5" stroke-linecap="round" [attr.stroke-dasharray]="194.7787" [attr.stroke-dashoffset]="194.7787 * (1 - progress() / 100)"></circle></g></svg><svg class="ring-icon" [lucideIcon]="icons.progress" [size]="22" aria-hidden="true"></svg></div>
-          </div>
+          </div>}
           <div class="metric"><div class="metric-label">Total tasks <span class="metric-icon"><svg [lucideIcon]="icons.board" [size]="17"></svg></span></div><strong>{{total()}}</strong><small>Across current filters</small></div>
           <div class="metric"><div class="metric-label">In progress <span class="metric-icon amber"><svg [lucideIcon]="icons.clock" [size]="17"></svg></span></div><strong>{{stats().in_progress}}</strong><small>Active tasks</small></div>
-          <div class="metric"><div class="metric-label">Completed <span class="metric-icon green"><svg [lucideIcon]="icons.done" [size]="17"></svg></span></div><strong>{{stats().done}}</strong><small>Finished tasks</small></div>
+          @if(scope()==='today'){<div class="metric"><div class="metric-label">To do <span class="metric-icon"><svg [lucideIcon]="icons.todo" [size]="17"></svg></span></div><strong>{{stats().todo}}</strong><small>Waiting today</small></div>}@else{<div class="metric"><div class="metric-label">Completed <span class="metric-icon green"><svg [lucideIcon]="icons.done" [size]="17"></svg></span></div><strong>{{stats().done}}</strong><small>Finished tasks</small></div>}
         </section>}
         <section class="toolbar" aria-label="Task controls">
           @if(scope()!=='done'){<div class="segmented">

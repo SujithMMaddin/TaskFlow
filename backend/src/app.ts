@@ -1,6 +1,7 @@
 import express, { ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { pageRouter } from './modules/task-pages/page.routes';
+import { expeditionRouter } from './modules/expedition/expedition.routes';
 import { taskRouter } from './modules/tasks/task.routes';
 import { TaskNotFound } from './modules/tasks/task.service';
 
@@ -9,6 +10,7 @@ app.use(express.json({ limit: '32kb' }));
 app.get('/api/health', (_req, res) => {
   res.status(200).json({ status: 'ok', message: 'TaskFlow backend is running' });
 });
+app.use('/api/expedition', expeditionRouter);
 app.use('/api/tasks', pageRouter);
 app.use('/api/tasks', taskRouter);
 app.use((_req, res) => { res.status(404).json({ message: 'Endpoint not found' }); });

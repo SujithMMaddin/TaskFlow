@@ -1,0 +1,39 @@
+<canvas #surface aria-hidden="true" [class.hidden]="status()!=='webgl'"></canvas>
+@if(status()!=='webgl'){
+  <svg viewBox="0 0 1000 420" preserveAspectRatio="xMidYMid slice" class="fallback-world" [class.still]="still()" aria-hidden="true">
+    <defs>
+      <linearGradient id="fallback-sky" x2="0" y2="1"><stop stop-color="#90b8a8"/><stop offset="1" stop-color="#dfd09a"/></linearGradient>
+      <linearGradient id="fallback-land" x2="0" y2="1"><stop stop-color="#5d8256"/><stop offset="1" stop-color="#203f36"/></linearGradient>
+    </defs>
+    <rect width="1000" height="420" fill="url(#fallback-sky)"/>
+    <circle cx="812" cy="89" r="43" fill="#f5d997" opacity=".85"/>
+    <path d="M0 242L145 76 265 204 379 106 525 225 650 88 792 199 916 95 1000 181V420H0Z" fill="#779b89"/>
+    <path d="M0 270Q122 184 256 241T526 225T802 217T1000 235V420H0Z" fill="#3f6c57"/>
+    <path d="M0 295Q360 222 630 281T1000 245V420H0Z" fill="url(#fallback-land)"/>
+    <path d="M635 258Q574 302 705 326T625 420H814Q898 345 750 304T664 258Z" fill="#ad996d"/>
+    @for(x of [10,85,190,290,430,490,928,978];track x){
+      <g [attr.transform]="'translate('+x+' 0)'"><g class="tree">
+        <path d="M-10 318L-6 96H8L15 318Z" fill="#4e4937"/>
+        <path d="M0 44L-60 168H60ZM0 97L-75 216H75ZM0 155L-90 261H90Z" fill="#315b43"/>
+      </g></g>
+    }
+    @if(state().chapter===0){<path d="M800 149L905 304H693Z" fill="#e2ba80" stroke="#6e5435" stroke-width="3"/><path d="M800 149L805 304H750Z" fill="#6d513a"/><path d="M831 318q8-30 17-3t15-10q10 30-14 35q-23-3-18-22" fill="#f7ad49"/>}
+    @else if(state().chapter===1){<path d="M475 307Q738 274 1000 312V345Q731 310 475 343Z" fill="#79b8b4"/><path d="M637 301L749 300 778 354 607 353Z" fill="#916d44" stroke="#e0b981" stroke-width="8"/>}
+    @else if(state().chapter===2){<path d="M736 303V186A65 65 0 0 1 866 186V303H837V189A36 36 0 0 0 765 189V303Z" fill="#a8ac91" stroke="#677d6e" stroke-width="4"/>}
+    @else{<path d="M782 300l20-29h61l17 29ZM804 270l12-23h40l7 23ZM819 247l9-19h22l5 19Z" fill="#aead8e"/><path d="M885 300V185l47 20-47 24" fill="#e7bd6f" stroke="#876744" stroke-width="4"/>}
+    @for(i of [0,1,2,3,4,5,6,7,8,9,10,11];track i){<circle class="spark" [style.animation-delay.ms]="i*260" [attr.cx]="510+i*38%448" [attr.cy]="83+i*71%290" r="2.2" fill="#ffe49d"/>}
+    <g transform="translate(765 292) scale(1.05)">
+      <g class="pip" [class.cheer]="state().mood==='excited'" [class.sad]="state().mood==='sad'" [class.wave]="wave()">
+        <ellipse cx="0" cy="81" rx="40" ry="9" fill="#142c25" opacity=".35"/>
+        <path d="M-28 37Q-57 23-46 49M28 37Q57 23 46 49" fill="none" stroke="#e6b45e" stroke-width="10" stroke-linecap="round"/>
+        <rect x="-38" y="-6" width="76" height="79" rx="30" fill="#e5c37e" stroke="#f8e4ae" stroke-width="3"/>
+        <rect x="-29" y="6" width="58" height="43" rx="20" fill="#1d4136"/>
+        <path d="M-22-6L-15-23H15L24-6Z" fill="#648a5d"/><path d="M0-24Q10-45 21-37Q23-22 0-24" fill="#a6c780"/>
+        @if(state().mood==='excited'){<g fill="#fff1bc"><ellipse cx="-13" cy="22" rx="7" ry="9"/><ellipse cx="13" cy="22" rx="7" ry="9"/><path d="M-10 32Q0 39 10 32Q10 49 0 47Q-10 49-10 32Z"/></g>}
+        @else if(state().mood==='sad'){<g fill="#fff1bc"><ellipse cx="-13" cy="26" rx="4" ry="6"/><ellipse cx="13" cy="26" rx="4" ry="6"/></g><path d="M-20 17Q-13 19-8 12M8 12Q13 19 20 17M-8 39Q0 29 8 39" stroke="#fff1bc" stroke-width="3" stroke-linecap="round" fill="none"/>}
+        @else{<path d="M-19 26Q-13 12-7 26M7 26Q13 12 19 26M-8 33Q0 44 8 33" stroke="#fff1bc" stroke-width="3.5" stroke-linecap="round" fill="none"/>}
+        <circle cy="59" r="5" fill="#fff0b8"/>
+      </g>
+    </g>
+  </svg>
+}

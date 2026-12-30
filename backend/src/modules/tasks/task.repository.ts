@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { pool } from '../../config/database';
+import { award, revoke, DEMO_USER, TASK_XP } from '../expedition/reward';
 import { CreateTask, ListTasks, UpdateTask } from './task.validation';
 
 // Fixed, server-controlled owner for the local development workspace.
 // Replace with verified authenticated user ID before public deployment.
-const DEMO_USER = '00000000-0000-4000-8000-000000000001';
 const fields = `id, user_id AS "userId", title, summary, status, priority,
   to_char(due_date, 'YYYY-MM-DD') AS "dueDate",
   created_at AS "createdAt", updated_at AS "updatedAt"`;
@@ -55,12 +55,32 @@ export const taskRepository = {
     const changes = Object.entries(task).filter(([key]) => Object.hasOwn(columns, key));
     const values = changes.map(([, value]) => value);
     const set = changes.map(([key], i) => `${columns[key as keyof typeof columns]} = $${i + 3}`).join(', ');
-    const result = await pool.query(`UPDATE tasks SET ${set}, updated_at = now()
-      WHERE id = $1 AND user_id = $2 RETURNING ${fields}`, [id, DEMO_USER, ...values]);
-    return result.rows[0] ?? null;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const {rows:[previous]} = await client.query('SELECT status FROM tasks WHERE id=$1 AND user_id=$2 FOR UPDATE',[id,DEMO_USER]);
+      if(!previous){await client.query('COMMIT');return null;}
+      const result = await client.query(`UPDATE tasks SET ${set}, updated_at = now()
+        WHERE id = $1 AND user_id = $2 RETURNING ${fields}`, [id, DEMO_USER, ...values]);
+      const updated=result.rows[0];
+      if(previous.status!=='done' && updated.status==='done') await award(client,'task',id,TASK_XP);
+      else if(previous.status==='done' && updated.status!=='done') await revoke(client,'task',id);
+      await client.query('COMMIT');
+      return updated;
+    } catch(error) {
+      await client.query('ROLLBACK'); throw error;
+    } finally {client.release();}
   },
   async remove(id: string) {
-    const result = await pool.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [id, DEMO_USER]);
-    return result.rowCount === 1;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2 RETURNING id', [id, DEMO_USER]);
+      if(result.rowCount === 1) await revoke(client,'task',id);
+      await client.query('COMMIT');
+      return result.rowCount === 1;
+    } catch(error) {
+      await client.query('ROLLBACK'); throw error;
+    } finally { client.release(); }
   }
 };

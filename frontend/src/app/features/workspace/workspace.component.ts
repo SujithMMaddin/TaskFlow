@@ -13,6 +13,9 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ScrollToPlugin } from 'gsap/ScrollToPlugin';
 import { Physics2DPlugin } from 'gsap/Physics2DPlugin';
 import { LucideDynamicIcon, LucideLayers, LucideLayoutGrid, LucideCalendarDays, LucideCircleCheck, LucideClock3, LucideCircleDot, LucideSearch, LucidePlus, LucideChevronLeft, LucideChevronRight, LucideList, LucideMousePointer2, LucideArrowUpRight, LucideInbox, LucidePencil, LucideX, LucideLoaderCircle, LucideCircle, LucideArrowUp } from '@lucide/angular';
+import { TodayComponent } from '../today/today.component';
+import { ExpeditionSceneComponent } from '../today/expedition-scene.component';
+import { ExpeditionStateService } from '../today/expedition-state.service';
 import { StatusMenuComponent } from './status-menu.component';
 import { TaskJournalComponent } from './task-journal.component';
 import { TaskApiService, Task, TaskInput, Priority, Status, Scope } from './task-api.service';
@@ -24,12 +27,13 @@ const blankTask = (status: Status = 'todo'): TaskInput => ({ title: '', summary:
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [FormsModule, DatePipe, DragDropModule, ScrollingModule, LucideDynamicIcon, StatusMenuComponent, TaskJournalComponent],
+  imports: [FormsModule, DatePipe, DragDropModule, ScrollingModule, LucideDynamicIcon, StatusMenuComponent, TaskJournalComponent, TodayComponent, ExpeditionSceneComponent],
   templateUrl: './workspace.component.html',
-  styleUrls: ['./workspace.component.css','./workspace.interactions.css']
+  styleUrls: ['./workspace.component.css','./workspace.interactions.css','./workspace.expedition.css']
 })
 export class WorkspaceComponent implements AfterViewInit, OnDestroy {
   private api = inject(TaskApiService);
+  readonly expedition=inject(ExpeditionStateService);
   private destroyRef = inject(DestroyRef);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private zone = inject(NgZone);
@@ -39,11 +43,13 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
   private settingsKey = 'taskflow.workbench.preferences.v1';
   private initialPrefs = this.readPrefs();
   theme = signal<'light'|'dark'>(this.initialPrefs.theme);
-  accent = signal<'blue'|'teal'>(this.initialPrefs.accent);
+  accent = signal<'blue'|'teal'|'sage'>(this.initialPrefs.accent);
   compact = signal(this.initialPrefs.compact);
   focusMode = signal(false);
   showSettings = signal(false);
   journalId = signal<string|null>(this.pageIdFromUrl());
+  todayView = signal(!this.journalId() && !this.workspaceScopeFromUrl());
+  greeting=(()=>{const h=new Date().getHours();return h<12?'Good morning':h<18?'Good afternoon':'Good evening';})();
   journalTitle = signal('');
   journalRefresh = signal(0);
   sidebarTasks = signal<Task[]>([]);
@@ -83,7 +89,7 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
   readonly dragDelay = { mouse: 0, touch: 180 };
   tasks = signal<Task[]>([]);
   stats = signal<Record<Status, number>>({ todo: 0, in_progress: 0, done: 0 });
-  scope = signal<Scope>('all');
+  scope = signal<Scope>(this.workspaceScopeFromUrl()??'all');
   view = signal<'board' | 'list'>(this.initialPrefs.view);
   total = signal(0);
   page = signal(1);
@@ -119,7 +125,7 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
         this.motion = gsap.context(() => {
           // One choreographed entry, rather than a separate animation on every element.
           this.animateTitle();
-          if(!this.journalId())gsap.timeline({ defaults: { ease: 'power3.out', duration: .55 } })
+          if(!this.journalId()&&!this.todayView())gsap.timeline({ defaults: { ease: 'power3.out', duration: .55 } })
             .from('.metric', { y: 22, opacity: .35, stagger: .075, clearProps: 'transform,opacity' })
             .from('.toolbar, .column', { y: 16, opacity: .55, stagger: .065, clearProps: 'transform,opacity' }, '-=.32');
         }, this.host.nativeElement);
@@ -142,7 +148,7 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
         });
       });
     });
-    queueMicrotask(() => { if (!this.destroyed) { this.load(); this.loadSidebar(); } });
+    queueMicrotask(() => { if (!this.destroyed) { this.load(); this.loadSidebar(); this.expedition.refresh(); } });
   }
   ngOnDestroy() {
     this.destroyed = true;
@@ -274,9 +280,9 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
         rotation: (i: number) => 80 + i * 25, opacity: 0, duration: .65, ease: 'none' });
     });
   }
-  private readPrefs(): {theme:'light'|'dark';accent:'blue'|'teal';compact:boolean;view:'board'|'list'} {
-    try { const v=JSON.parse(localStorage.getItem(this.settingsKey)||'{}'); return {theme:v.theme==='dark'?'dark':'light',accent:v.accent==='teal'?'teal':'blue',compact:v.compact!==false,view:v.view==='list'?'list':'board'}; }
-    catch {return {theme:'light',accent:'blue',compact:true,view:'board'};}
+  private readPrefs(): {theme:'light'|'dark';accent:'blue'|'teal'|'sage';compact:boolean;view:'board'|'list'} {
+    try { const v=JSON.parse(localStorage.getItem(this.settingsKey)||'{}'); return {theme:v.theme==='light'?'light':'dark',accent:v.accent==='teal'?'teal':v.accent==='blue'?'blue':'sage',compact:v.compact!==false,view:v.view==='list'?'list':'board'}; }
+    catch {return {theme:'dark',accent:'sage',compact:true,view:'board'};}
   }
   private applyPrefs() {
     document.documentElement.dataset['taskflowTheme']=this.theme();
@@ -284,9 +290,9 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
     try {localStorage.setItem(this.settingsKey,JSON.stringify({theme:this.theme(),accent:this.accent(),compact:this.compact(),view:this.view()}));}catch{}
   }
   setTheme(theme:'light'|'dark'){this.theme.set(theme);this.applyPrefs();}
-  setAccent(accent:'blue'|'teal'){this.accent.set(accent);this.applyPrefs();}
+  setAccent(accent:'blue'|'teal'|'sage'){this.accent.set(accent);this.applyPrefs();}
   toggleCompact(){this.compact.update(v=>!v);this.applyPrefs();this.refreshScroll();}
-  toggleFocus(){this.focusMode.update(v=>!v);this.refreshScroll();}
+  toggleFocus(){if(this.todayView())this.selectScope('all');this.focusMode.update(v=>!v);this.refreshScroll();}
   toggleSettings(){this.showSettings.update(v=>!v);if(this.showSettings())this.animate('.preferences',{y:6,opacity:0},{duration:.23});}
   loadSidebar() {
     this.sidebarRequest?.unsubscribe();this.sidebarLoading.set(true);this.sidebarError.set(false);
@@ -300,14 +306,26 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
     if(this.busy())return;
     clearTimeout(this.toastTimer);this.toast.set('');this.celebrating.set(false);
     if(this.journalId()!==task.id)history.pushState(null,'','#task/'+task.id);
-    this.resetTitle();this.headingEpoch++;this.journalId.set(task.id);this.journalTitle.set(task.title);this.backToTop();
+    this.resetTitle();this.headingEpoch++;this.todayView.set(false);this.journalId.set(task.id);this.journalTitle.set(task.title);this.backToTop();
   }
   private pageIdFromUrl(){return typeof location==='undefined'?null:(/^#task\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(location.hash)?.[1]??null);}
+  private workspaceScopeFromUrl():Scope|null{
+    const hash=typeof location==='undefined'?'':location.hash;
+    return ({'#workspace/all':'all','#workspace/today':'today','#workspace/done':'done'} as Record<string,Scope>)[hash]??null;
+  }
+  selectToday(){
+    if(this.todayView()&&!this.journalId())return;
+    this.resetTitle();this.headingEpoch++;history.pushState(null,'','#today');
+    this.journalId.set(null);this.todayView.set(true);this.backToTop();if(!this.expedition.loading())this.expedition.refresh();
+  }
   @HostListener('window:popstate')
   restorePageFromUrl(){
-    const id=this.pageIdFromUrl();
-    if(id){if(this.journalId()!==id){this.resetTitle();this.headingEpoch++;this.journalId.set(id);}}
-    else if(this.journalId()){this.journalId.set(null);this.scope.set('all');this.filter();this.animateSectionHeading(this.title);}
+    const id=this.pageIdFromUrl(), scope=this.workspaceScopeFromUrl();
+    this.resetTitle();this.headingEpoch++;
+    if(id){this.todayView.set(false);this.journalId.set(id);}
+    else if(scope){this.todayView.set(false);this.journalId.set(null);this.scope.set(scope);this.q='';this.priority='all';this.filter();this.animateSectionHeading(this.title);}
+    else {this.journalId.set(null);this.todayView.set(true);}
+    this.backToTop();
   }
   refreshWorkspace(){this.load();this.loadSidebar();}
 
@@ -315,7 +333,7 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
     const version=++this.headingEpoch;
     // The render callback is tied to Angular's commit, not an arbitrary animation frame.
     afterNextRender({write:()=>{
-      if(this.destroyed||version!==this.headingEpoch||this.journalId()||!this.motion)return;
+      if(this.destroyed||version!==this.headingEpoch||this.journalId()||this.todayView()||!this.motion)return;
       this.zone.runOutsideAngular(()=>this.motion?.add(()=>this.animateTitle(nextTitle)));
     }},{injector:this.injector});
   }
@@ -324,8 +342,8 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
   filter() { this.page.set(1); this.load(true); }
   clearFilters() { this.q = ''; this.priority = 'all'; this.filter(); }
   selectScope(scope: Scope) {
-    if (scope===this.scope() && !this.journalId()) return;
-    this.resetTitle();if(this.journalId())history.pushState(null,'',location.pathname+location.search);this.journalId.set(null);this.scope.set(scope);this.q='';this.priority='all';
+    if (scope===this.scope() && !this.journalId() && !this.todayView()) return;
+    this.resetTitle();history.pushState(null,'','#workspace/'+scope);this.todayView.set(false);this.journalId.set(null);this.scope.set(scope);this.q='';this.priority='all';
     this.filter();this.animateSectionHeading(this.title);this.backToTop();
   }
   setView(view: 'board' | 'list') { if (this.view() === view || this.dragging()) return; const state = this.captureLayout(); this.view.set(view); this.applyPrefs(); this.playLayout(state); this.refreshScroll(); }
@@ -335,7 +353,7 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
     const el = event.target instanceof HTMLElement ? event.target : null;
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&!this.editor?.nativeElement.open){
       event.preventDefault();
-      if(this.journalId()){this.selectScope('all');afterNextRender({write:()=>this.host.nativeElement.querySelector<HTMLInputElement>('.search input')?.focus()},{injector:this.injector});}
+      if(this.journalId()||this.todayView()){this.selectScope('all');afterNextRender({write:()=>this.host.nativeElement.querySelector<HTMLInputElement>('.search input')?.focus()},{injector:this.injector});}
       else this.host.nativeElement.querySelector<HTMLInputElement>('.search input')?.focus();return;
     }
     if (event.key.toLowerCase() !== 'n' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat || this.editor?.nativeElement.open || this.busy() || el?.closest('input, textarea, select, [contenteditable=true]')) return;
@@ -346,12 +364,13 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
   }
   dragStart(task: Task) { this.dragging.set(true); this.dragTarget.set(task.status); }
   dragEnd() { this.dragging.set(false); this.dragTarget.set(null); this.suppressClickUntil = Date.now() + 250; }
-  openTask(task?: Task) {
+  openTask(task?: Task, todayDate?:string) {
     if (this.busy() || this.editor.nativeElement.open) return;
     this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.editingId = task?.id ?? null;
     this.draft = task ? { title: task.title, summary: task.summary, status: task.status, priority: task.priority, dueDate: task.dueDate } : blankTask('todo');
-    if(!task && this.scope()==='today'){const d=new Date();this.draft.dueDate=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
+    if(!task && (this.scope()==='today'||this.todayView())){const d=new Date();this.draft.dueDate=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
+    if(!task&&(todayDate||this.scope()==='today'||this.todayView()))this.draft.dueDate=todayDate??this.expedition.data()?.day??this.draft.dueDate;
     this.formError = ''; this.closing = false;
     this.editor.nativeElement.showModal();
     this.animate('.editor-content', { y: 18, scale: .975, opacity: .2 }, { duration: .4 });
@@ -377,12 +396,13 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
     const input = { ...this.draft, status: this.editingId ? this.draft.status : 'todo' as Status, title: this.draft.title.trim(), dueDate: this.draft.dueDate || null };
     if (!input.title) { this.formError = 'Please enter a task title.'; return; }
     const id = this.editingId;
-    this.mutate(id ? this.api.update(id, input) : this.api.create(input), id ? 'Task updated' : 'Task created', true);
+    const {status:_status,...editable}=input;
+    this.mutate(id ? this.api.update(id, editable) : this.api.create(input), id ? 'Task updated' : 'Task created', true);
   }
   remove() {
-    if (!this.editingId || !window.confirm('Delete this task, its progress notes and attachments permanently?')) return;
+    if (!this.editingId || !window.confirm('Delete this task, its progress notes and attachments permanently? Any XP awarded for it will be removed.')) return;
     if(this.journalId()===this.editingId) this.selectScope('all');
-    this.mutate(this.api.remove(this.editingId), 'Task deleted', true);
+    this.mutate(this.api.remove(this.editingId,this.draft.title), 'Task deleted', true);
   }
   move(task: Task, status: Status, fromDrag = false) {
     if (task.status === status || this.busy() || this.loading()) return;
@@ -413,12 +433,12 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
         this.busy.set(false);
         if (fromEditor) this.closeEditor();
         if(message==='Task created'){
-          if(this.journalId()||this.scope()==='done')this.selectScope('all');
+          if(this.journalId()||(!this.todayView()&&this.scope()==='done'))this.selectScope('all');
           this.page.set(1);this.sidebarPage.set(1);this.q='';this.priority='all';
         }
         this.celebrating.set(message === 'Nice work! Task completed.'); this.toast.set(message); if (this.celebrating()) this.celebrate(); this.animate('.toast', { x: 20, opacity: 0, scale: .96 }, { duration: .42, ease: 'back.out(1.5)' });
         clearTimeout(this.toastTimer); this.toastTimer = setTimeout(() => { this.toast.set(''); this.celebrating.set(false); }, 3500);
-        this.load(fromEditor); this.loadSidebar(); if(this.journalId())this.journalRefresh.update(v=>v+1);
+        this.load(fromEditor); this.loadSidebar();  if(this.journalId())this.journalRefresh.update(v=>v+1);
       },
       error: err => {
         this.busy.set(false);
