@@ -19,8 +19,8 @@ export interface TaskPage {
 export class TaskApiService {
   private http = inject(HttpClient);
   private url = '/api/tasks';
-  list(page: number, q: string, priority: Priority | 'all', scope: Scope) {
-    const params = new HttpParams({ fromObject: { page, limit: 24, q, priority, scope } });
+  list(page: number, q: string, priority: Priority | 'all', scope: Scope, limit = 24) {
+    const params = new HttpParams({ fromObject: { page, limit, q, priority, scope } });
     return this.http.get<TaskPage>(this.url, { params });
   }
   create(task: TaskInput) { return this.http.post<Task>(this.url, task); }

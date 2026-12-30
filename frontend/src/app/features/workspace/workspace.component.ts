@@ -1,56 +1,83 @@
-import { Component, ElementRef, ViewChild, AfterViewInit, OnDestroy, DestroyRef, inject, signal, computed } from '@angular/core';
+import { Component, ElementRef, ViewChild, AfterViewInit, OnDestroy, DestroyRef, HostListener, NgZone, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
+import { ScrollingModule } from '@angular/cdk/scrolling';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, Observable } from 'rxjs';
 import { gsap } from 'gsap';
+import { Flip } from 'gsap/Flip';
+import { SplitText } from 'gsap/SplitText';
+import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { ScrollToPlugin } from 'gsap/ScrollToPlugin';
+import { Physics2DPlugin } from 'gsap/Physics2DPlugin';
+import { LucideDynamicIcon, LucideLayers, LucideLayoutGrid, LucideCalendarDays, LucideCircleCheck, LucideClock3, LucideCircleDot, LucideSearch, LucidePlus, LucideChevronLeft, LucideChevronRight, LucideList, LucideMousePointer2, LucideArrowUpRight, LucideInbox, LucidePencil, LucideX, LucideLoaderCircle, LucideCircle, LucideArrowUp } from '@lucide/angular';
 import { TaskApiService, Task, TaskInput, Priority, Status, Scope } from './task-api.service';
+
+gsap.registerPlugin(Flip, SplitText, DrawSVGPlugin, ScrollTrigger, ScrollToPlugin, Physics2DPlugin);
 
 const blankTask = (status: Status = 'todo'): TaskInput => ({ title: '', summary: '', status, priority: 'medium', dueDate: null });
 
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [FormsModule, DatePipe, DragDropModule],
+  imports: [FormsModule, DatePipe, DragDropModule, ScrollingModule, LucideDynamicIcon],
   templateUrl: './workspace.component.html',
-  styleUrl: './workspace.component.css'
+  styleUrls: ['./workspace.component.css', './workspace.noir.css']
 })
 export class WorkspaceComponent implements AfterViewInit, OnDestroy {
   private api = inject(TaskApiService);
   private destroyRef = inject(DestroyRef);
-  private host = inject(ElementRef<HTMLElement>);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private zone = inject(NgZone);
   @ViewChild('editor') editor!: ElementRef<HTMLDialogElement>;
   private media?: gsap.MatchMedia;
   private motion?: gsap.Context;
+  private titleSplit?: SplitText;
+  private titleTween?: gsap.core.Tween;
+  private ringValue = 0;
+  private layoutTween?: gsap.core.Timeline;
   private pending?: Subscription;
   private searchTimer?: ReturnType<typeof setTimeout>;
   private toastTimer?: ReturnType<typeof setTimeout>;
-  private frame = 0;
+  private frames = new Map<string, number>();
   private opener?: HTMLElement;
-
-  readonly columns: { status: Status; label: string; hint: string }[] = [
-    { status: 'todo', label: 'To do', hint: 'Ready when you are' },
-    { status: 'in_progress', label: 'In progress', hint: 'Keep the momentum' },
-    { status: 'done', label: 'Done', hint: 'Small wins add up' }
+  private suppressClickUntil = 0;
+  private closing = false;
+  private destroyed = false;
+  private entryAnimated = false;
+  readonly icons = {
+    logo: LucideLayers, board: LucideLayoutGrid, date: LucideCalendarDays, done: LucideCircleCheck,
+    clock: LucideClock3, doing: LucideCircleDot, search: LucideSearch, plus: LucidePlus,
+    previous: LucideChevronLeft, next: LucideChevronRight, list: LucideList, pointer: LucideMousePointer2,
+    progress: LucideArrowUpRight, empty: LucideInbox, edit: LucidePencil, close: LucideX,
+    loading: LucideLoaderCircle, todo: LucideCircle, up: LucideArrowUp
+  };
+  readonly columns: { status: Status; label: string }[] = [
+    { status: 'todo', label: 'To do' }, { status: 'in_progress', label: 'In progress' }, { status: 'done', label: 'Done' }
   ];
-  readonly sections: { value: Scope; label: string; icon: string }[] = [
-    { value: 'all', label: 'All tasks', icon: '▦' },
-    { value: 'today', label: 'Due today', icon: '◷' },
-    { value: 'done', label: 'Completed', icon: '✓' }
+  readonly sections: { value: Scope; label: string }[] = [
+    { value: 'all', label: 'All tasks' }, { value: 'today', label: 'Due today' }, { value: 'done', label: 'Completed' }
   ];
+  readonly dragDelay = { mouse: 0, touch: 180 };
   tasks = signal<Task[]>([]);
   stats = signal<Record<Status, number>>({ todo: 0, in_progress: 0, done: 0 });
   scope = signal<Scope>('all');
   view = signal<'board' | 'list'>('board');
   total = signal(0);
   page = signal(1);
+  pageSize = 24;
   totalPages = signal(0);
   loading = signal(true);
   busy = signal(false);
   error = signal('');
   toast = signal('');
+  celebrating = signal(false);
+  dragTarget = signal<Status | null>(null);
+  dragging = signal(false);
   progress = computed(() => this.total() ? Math.round(this.stats().done / this.total() * 100) : 0);
+  openCount = computed(() => this.stats().todo + this.stats().in_progress);
   today = new Date();
   q = '';
   priority: Priority | 'all' = 'all';
@@ -65,66 +92,207 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
   }));
 
   ngAfterViewInit() {
-    this.media = gsap.matchMedia();
-    this.media.add('(prefers-reduced-motion: no-preference)', () => {
-      this.motion = gsap.context(() => {
-        gsap.from('.intro, .metric, .toolbar', { y: 12, opacity: 0, duration: 0.42, stagger: 0.055, ease: 'power2.out', clearProps: 'transform,opacity' });
-      }, this.host.nativeElement);
-      return () => { this.motion?.revert(); this.motion = undefined; };
+    this.zone.runOutsideAngular(() => {
+      this.media = gsap.matchMedia();
+      this.media.add('(prefers-reduced-motion: no-preference)', () => {
+        this.motion = gsap.context(() => {
+          // One choreographed entry, rather than a separate animation on every element.
+          this.animateTitle();
+          gsap.timeline({ defaults: { ease: 'power3.out', duration: .55 } })
+            .from('.metric', { y: 22, opacity: .35, stagger: .075, clearProps: 'transform,opacity' })
+            .from('.toolbar, .column', { y: 16, opacity: .55, stagger: .065, clearProps: 'transform,opacity' }, '-=.32');
+        }, this.host.nativeElement);
+        this.drawRing();
+        return () => {
+          this.resetTitle();
+          this.layoutTween = undefined;
+          this.motion?.revert();
+          this.motion = undefined;
+        };
+      });
+      this.media.add('(min-width: 821px) and (prefers-reduced-motion: no-preference)', () => {
+        const scroller = this.host.nativeElement.querySelector<HTMLElement>('.content');
+        const bar = this.host.nativeElement.querySelector<HTMLElement>('.scroll-progress');
+        if (!scroller || !bar) return;
+        // Native scroll remains the source of truth (including CDK autoscroll).
+        gsap.fromTo(bar, { scaleX: 0 }, {
+          scaleX: 1, ease: 'none',
+          scrollTrigger: { scroller, start: 0, end: 'max', scrub: .22, invalidateOnRefresh: true }
+        });
+      });
     });
-    // Defer signal changes until the initial view is complete.
-    queueMicrotask(() => this.load());
+    queueMicrotask(() => { if (!this.destroyed) this.load(); });
   }
   ngOnDestroy() {
+    this.destroyed = true;
     this.media?.revert(); this.pending?.unsubscribe();
-    clearTimeout(this.searchTimer); clearTimeout(this.toastTimer); cancelAnimationFrame(this.frame);
+    clearTimeout(this.searchTimer); clearTimeout(this.toastTimer);
+    this.frames.forEach(frame => cancelAnimationFrame(frame)); this.frames.clear();
   }
-  load() {
+  load(animateCards = false) {
     clearTimeout(this.searchTimer);
     this.pending?.unsubscribe();
     this.loading.set(true); this.error.set('');
-    this.pending = this.api.list(this.page(), this.q.trim(), this.priority, this.scope())
+    this.pending = this.api.list(this.page(), this.q.trim(), this.priority, this.scope(), this.pageSize)
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: result => {
           if (this.page() > Math.max(1, result.pagination.totalPages)) {
-            this.page.set(Math.max(1, result.pagination.totalPages)); this.load(); return;
+            this.page.set(Math.max(1, result.pagination.totalPages)); this.load(animateCards); return;
           }
           this.tasks.set(result.tasks); this.stats.set(result.stats);
           this.total.set(result.pagination.total); this.totalPages.set(result.pagination.totalPages);
-          this.loading.set(false); this.animate('.task-body', 8);
+          this.loading.set(false);
+          this.drawRing(); this.refreshScroll();
+          if (!this.entryAnimated || animateCards) { this.animate('.task-body', { y: 14, opacity: .2 }, { duration: .35, stagger: { each: .035, amount: .22 } }); this.entryAnimated = true; }
         },
         error: err => { this.loading.set(false); this.error.set(this.message(err)); }
       });
   }
-  private animate(selector: string, distance = 8) {
-    cancelAnimationFrame(this.frame);
-    this.frame = requestAnimationFrame(() => {
-      if (!this.motion) return;
-      this.motion.add(() => {
-        const nodes = this.host.nativeElement.querySelectorAll(selector);
-        gsap.fromTo(nodes, { y: distance, opacity: 0 }, { y: 0, opacity: 1, duration: 0.25, stagger: 0.025, ease: 'power2.out', clearProps: 'transform,opacity', overwrite: 'auto' });
+  private animate(selector: string, from: gsap.TweenVars = { y: 10, opacity: .25 }, options: gsap.TweenVars = {}) {
+    const previous = this.frames.get(selector);
+    if (previous !== undefined) cancelAnimationFrame(previous);
+    this.zone.runOutsideAngular(() => {
+      this.frames.set(selector, requestAnimationFrame(() => {
+        this.frames.delete(selector);
+        if (!this.motion || this.destroyed) return;
+        this.motion.add(() => {
+          const nodes = this.host.nativeElement.querySelectorAll(selector);
+          if (!nodes.length) return;
+          gsap.fromTo(nodes, from, { x: 0, y: 0, scale: 1, opacity: 1, duration: .35, ease: 'power3.out', clearProps: 'transform,opacity', overwrite: 'auto', ...options });
+        });
+      }));
+    });
+  }
+  // Wait until Angular has committed the new DOM before measuring or animating it.
+  private afterPaint(key: string, work: () => void) {
+    const old = this.frames.get(key);
+    if (old !== undefined) cancelAnimationFrame(old);
+    this.zone.runOutsideAngular(() => {
+      this.frames.set(key, requestAnimationFrame(() => {
+        this.frames.delete(key);
+        if (!this.destroyed && this.motion) this.motion.add(work);
+      }));
+    });
+  }
+  private resetTitle() {
+    this.titleTween?.kill();
+    this.titleSplit?.revert();
+    this.titleTween = undefined; this.titleSplit = undefined;
+    const original = this.host.nativeElement.querySelector<HTMLElement>('.heading-text');
+    const overlay = this.host.nativeElement.querySelector<HTMLElement>('.heading-motion');
+    original?.style.removeProperty('opacity');
+    if (overlay) { overlay.hidden = true; overlay.textContent = ''; }
+  }
+  private animateTitle() {
+    this.resetTitle();
+    const original = this.host.nativeElement.querySelector<HTMLElement>('.heading-text');
+    const overlay = this.host.nativeElement.querySelector<HTMLElement>('.heading-motion');
+    if (!original || !overlay) return;
+    // Split a decorative copy, not Angular's bound text node. The real heading
+    // stays in the DOM and remains accessible throughout the animation.
+    overlay.textContent = original.textContent;
+    overlay.hidden = false; original.style.opacity = '0';
+    const split = SplitText.create(overlay, { type: 'words,chars', aria: 'none' });
+    this.titleSplit = split;
+    this.titleTween = gsap.from(split.chars, {
+      yPercent: 32, opacity: .25, duration: .68, stagger: .035,
+      ease: 'power3.out', onComplete: () => {
+        split.revert();
+        if (this.titleSplit === split) this.titleSplit = undefined;
+        original.style.removeProperty('opacity'); overlay.hidden = true;
+        overlay.textContent = '';
+      }
+    });
+  }
+  private drawRing() {
+    this.afterPaint('ring', () => {
+      const arc = this.host.nativeElement.querySelector<SVGCircleElement>('.progress-arc');
+      if (!arc) return;
+      const target = this.progress();
+      gsap.fromTo(arc, { drawSVG: '0% ' + this.ringValue + '%' }, {
+        drawSVG: '0% ' + target + '%', duration: .85, ease: 'power3.inOut', overwrite: 'auto',
+        onComplete: () => { this.ringValue = target; gsap.set(arc, { clearProps: 'strokeDasharray,strokeDashoffset' }); }
       });
     });
   }
+  private refreshScroll() {
+    this.afterPaint('scroll', () => ScrollTrigger.refresh());
+  }
+  private captureLayout() {
+    if (!this.motion || this.dragging()) return undefined;
+    this.layoutTween?.progress(1).kill();
+    return Flip.getState(this.host.nativeElement.querySelectorAll('[data-flip-id]'));
+  }
+  private playLayout(state: ReturnType<typeof Flip.getState> | undefined) {
+    if (!state) return;
+    this.afterPaint('flip', () => {
+      // Stable IDs connect cards and rows even though Angular replaces the DOM nodes.
+      const targets = this.host.nativeElement.querySelectorAll('[data-flip-id]');
+      if (!targets.length) return;
+      this.layoutTween = Flip.from(state, {
+        targets, duration: .58, ease: 'power3.inOut', scale: true, absolute: false,
+        onEnter: elements => gsap.fromTo(elements, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .35, clearProps: 'opacity,transform' })
+      });
+    });
+  }
+  backToTop() {
+    const scroller = window.matchMedia('(min-width: 821px)').matches
+      ? this.host.nativeElement.querySelector<HTMLElement>('.content') : window;
+    if (!scroller) return;
+    if (this.motion) this.zone.runOutsideAngular(() => this.motion?.add(() =>
+      gsap.to(scroller, { scrollTo: { y: 0, autoKill: true }, duration: .55, ease: 'power3.inOut', overwrite: 'auto' })
+    ));
+    else scroller.scrollTo(0, 0);
+  }
+  private celebrate() {
+    this.afterPaint('celebration', () => {
+      const particles = this.host.nativeElement.querySelectorAll('.celebration i');
+      gsap.set(particles, { opacity: 1 });
+      gsap.to(particles, { physics2D: { velocity: (i: number) => 90 + i * 14, angle: (i: number) => 205 + i * 30, gravity: 115 },
+        rotation: (i: number) => 80 + i * 25, opacity: 0, duration: .65, ease: 'none' });
+    });
+  }
   private message(err: any): string { return err?.error?.message || 'Could not reach TaskFlow. Check the backend and database, then retry.'; }
-  search() { clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => { this.page.set(1); this.load(); }, 350); }
-  filter() { this.page.set(1); this.load(); }
-  selectScope(scope: Scope) { this.scope.set(scope); this.filter(); }
-  setView(view: 'board' | 'list') { this.view.set(view); this.animate('.task-body'); }
-  changePage(step: number) { this.page.update(p => p + step); this.load(); }
+  search() { clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => { this.page.set(1); this.load(true); }, 350); }
+  filter() { this.page.set(1); this.load(true); }
+  clearFilters() { this.q = ''; this.priority = 'all'; this.filter(); }
+  selectScope(scope: Scope) { if (scope !== this.scope()) { this.resetTitle(); this.scope.set(scope); this.filter(); this.afterPaint('heading', () => this.animateTitle()); } }
+  setView(view: 'board' | 'list') { if (this.view() === view || this.dragging()) return; const state = this.captureLayout(); this.view.set(view); this.playLayout(state); this.refreshScroll(); }
+  changePage(step: number) { this.page.update(p => p + step); this.load(true); this.backToTop(); }
+  @HostListener('document:keydown', ['$event'])
+  keyboard(event: KeyboardEvent) {
+    const el = event.target instanceof HTMLElement ? event.target : null;
+    if (event.key.toLowerCase() !== 'n' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat || this.editor?.nativeElement.open || this.busy() || el?.closest('input, textarea, select, [contenteditable=true]')) return;
+    event.preventDefault(); this.openTask();
+  }
+  cardClick(task: Task) {
+    if (!this.dragging() && Date.now() >= this.suppressClickUntil) this.openTask(task);
+  }
+  dragStart(task: Task) { this.dragging.set(true); this.dragTarget.set(task.status); }
+  dragEnd() { this.dragging.set(false); this.dragTarget.set(null); this.suppressClickUntil = Date.now() + 250; }
   openTask(task?: Task, status: Status = 'todo') {
-    if (this.busy()) return;
+    if (this.busy() || this.editor.nativeElement.open) return;
     this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.editingId = task?.id ?? null;
     this.draft = task ? { title: task.title, summary: task.summary, status: task.status, priority: task.priority, dueDate: task.dueDate } : blankTask(status);
-    this.formError = '';
+    this.formError = ''; this.closing = false;
     this.editor.nativeElement.showModal();
-    this.animate('.editor-content', 14);
+    this.animate('.editor-content', { y: 18, scale: .975, opacity: .2 }, { duration: .4 });
   }
   closeEditor() {
-    if (this.busy()) return;
-    this.editor.nativeElement.close();
-    this.restoreFocus();
+    if (this.busy() || this.closing || !this.editor.nativeElement.open) return;
+    this.closing = true;
+    const close = () => {
+      if (this.destroyed) return;
+      this.zone.run(() => { this.editor.nativeElement.close(); this.closing = false; this.restoreFocus(); });
+    };
+    const pending = this.frames.get('.editor-content');
+    if (pending !== undefined) { cancelAnimationFrame(pending); this.frames.delete('.editor-content'); }
+    if (this.motion) {
+      this.zone.runOutsideAngular(() => this.motion?.add(() => {
+        gsap.to(this.editor.nativeElement.querySelector('.editor-content'), { y: 10, scale: .985, opacity: 0, duration: .17, ease: 'power2.in', overwrite: 'auto', clearProps: 'transform,opacity', onComplete: close });
+      }));
+    } else close();
   }
   restoreFocus() { this.opener?.focus(); }
   cancelEditor(event: Event) { event.preventDefault(); this.closeEditor(); }
@@ -138,26 +306,41 @@ export class WorkspaceComponent implements AfterViewInit, OnDestroy {
     if (!this.editingId || !window.confirm('Delete this task permanently?')) return;
     this.mutate(this.api.remove(this.editingId), 'Task deleted', true);
   }
-  move(task: Task, status: Status) {
-    if (task.status === status || this.busy()) return;
-    this.mutate(this.api.update(task.id, { status }), status === 'done' ? 'Nice work! Task completed.' : 'Task moved');
+  move(task: Task, status: Status, fromDrag = false) {
+    if (task.status === status || this.busy() || this.loading()) return;
+    const beforeTasks = this.tasks(); const beforeStats = this.stats();
+    const state = fromDrag ? undefined : this.captureLayout();
+    // Optimistic feedback is only applied to All tasks, where a status move cannot change filter membership.
+    const optimistic = this.scope() === 'all';
+    if (optimistic) {
+      this.tasks.update(tasks => tasks.map(t => t.id === task.id ? { ...t, status } : t));
+      this.stats.update(s => ({ ...s, [task.status]: Math.max(0, s[task.status] - 1), [status]: s[status] + 1 }));
+      if (fromDrag) this.animate('[data-task-id="' + task.id + '"] .task-body', { y: 8, scale: .96, opacity: .5 }, { duration: .45, ease: 'back.out(1.35)' });
+      else this.playLayout(state);
+      this.drawRing(); this.refreshScroll();
+    }
+    this.mutate(this.api.update(task.id, { status }), status === 'done' ? 'Nice work! Task completed.' : 'Task moved', false, () => {
+      if (optimistic) { this.tasks.set(beforeTasks); this.stats.set(beforeStats); this.drawRing(); this.refreshScroll(); }
+
+    });
   }
   drop(event: CdkDragDrop<Status, Status, Task>) {
-    this.move(event.item.data, event.container.data);
+    this.move(event.item.data, event.container.data, true);
   }
-  private mutate<T>(operation: Observable<T>, message: string, fromEditor = false) {
+  private mutate<T>(operation: Observable<T>, message: string, fromEditor = false, rollback?: () => void) {
     if (this.busy()) return;
     this.busy.set(true); this.error.set(''); this.formError = '';
     operation.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.busy.set(false);
         if (fromEditor) this.closeEditor();
-        this.toast.set(message); this.animate('.toast');
-        clearTimeout(this.toastTimer); this.toastTimer = setTimeout(() => this.toast.set(''), 3500);
-        this.load();
+        this.celebrating.set(message === 'Nice work! Task completed.'); this.toast.set(message); if (this.celebrating()) this.celebrate(); this.animate('.toast', { x: 20, opacity: 0, scale: .96 }, { duration: .42, ease: 'back.out(1.5)' });
+        clearTimeout(this.toastTimer); this.toastTimer = setTimeout(() => { this.toast.set(''); this.celebrating.set(false); }, 3500);
+        this.load(fromEditor);
       },
       error: err => {
         this.busy.set(false);
+        rollback?.();
         if (fromEditor) this.formError = this.message(err); else this.error.set(this.message(err));
       }
     });
