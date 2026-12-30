@@ -6,12 +6,13 @@ import { Subscription } from 'rxjs';
 import { gsap } from 'gsap';
 import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin';
 import { MotionPathPlugin } from 'gsap/MotionPathPlugin';
+import { StatusHistoryComponent } from './status-history.component';
 import { StatusMenuComponent } from './status-menu.component';
 import { TaskApiService, TaskJournal, Task, TaskAttachment, Status } from './task-api.service';
 gsap.registerPlugin(DrawSVGPlugin, MotionPathPlugin);
 
 @Component({
- selector:'app-task-journal',standalone:true,imports:[DatePipe,FormsModule,StatusMenuComponent],
+ selector:'app-task-journal',standalone:true,imports:[DatePipe,FormsModule,StatusMenuComponent,StatusHistoryComponent],
  templateUrl:'./task-journal.component.html',styleUrl:'./task-journal.component.css'
 })
 export class TaskJournalComponent implements OnChanges,OnDestroy {
@@ -29,6 +30,7 @@ export class TaskJournalComponent implements OnChanges,OnDestroy {
   private motion?:gsap.Context;
   private generation=0;
   private previousProgress=0;
+  historyRefresh=signal(0);
   data=signal<TaskJournal|null>(null);
   loading=signal(true);saving=signal(false);error=signal('');notice=signal('');
   note='';progress=0;page=1;
@@ -62,7 +64,7 @@ export class TaskJournalComponent implements OnChanges,OnDestroy {
     if(this.saving()||this.loading()||!this.data()||this.data()!.task.status===status)return;
     const id=this.taskId;this.saving.set(true);this.error.set('');
     this.api.update(id,{status}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next:task=>{if(id!==this.taskId)return;this.saving.set(false);this.data.update(v=>v?{...v,task}:v);this.notice.set('Task status updated');this.changed.emit();},
+      next:task=>{if(id!==this.taskId)return;this.saving.set(false);this.data.update(v=>v?{...v,task}:v);this.notice.set('Task status updated');this.historyRefresh.update(v=>v+1);this.changed.emit();},
       error:e=>this.fail(id,e)
     });
   }

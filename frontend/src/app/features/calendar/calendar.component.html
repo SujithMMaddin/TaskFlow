@@ -1,0 +1,50 @@
+<section class="calendar-feature" aria-label="Task calendar">
+ <header class="feature-head">
+  <div><h1>Calendar<span>.</span></h1><p>Plan your deadlines and move work forward.</p></div>
+  <button class="primary" type="button" [disabled]="busy()" (click)="add()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg> New task</button>
+ </header>
+ <div class="calendar-layout">
+  <section class="calendar-panel">
+   <div class="calendar-bar">
+    <div class="month-heading"><h2 aria-live="polite">{{monthLabel()}}</h2><span>{{monthStats().total}} scheduled · {{monthStats().done}} done · {{monthActivity()}} status changes</span></div>
+    <div class="controls">
+     <button type="button" aria-label="Previous month" (click)="changeMonth(-1)" [disabled]="busy()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 6-6 6 6 6"/></svg></button>
+     <button type="button" (click)="goToday()" [disabled]="busy()">Today</button>
+     <button type="button" aria-label="Next month" (click)="changeMonth(1)" [disabled]="busy()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></button>
+    </div>
+   </div>
+   @if(error()){<div class="alert" role="alert">{{error()}} <button (click)="retry()">Retry</button></div>}
+   <div class="calendar-grid" [attr.aria-busy]="loading()">
+    @for(w of weekday;track w){<span class="weekday">{{w}}</span>}
+    @for(cell of cells();track cell.day){
+      <button class="day" type="button" [class.outside]="!cell.inMonth" [class.selected]="selected()===cell.day" [class.today]="cell.day===today" [attr.data-day]="cell.day" [attr.aria-label]="cell.label+', '+(cell.data?.total??0)+' due tasks, '+(cell.activity?.total??0)+' status changes'" [attr.aria-pressed]="selected()===cell.day" (click)="select(cell.day)" [disabled]="busy()">
+       <div class="day-top"><span class="day-number">{{cell.n}}</span>@if(cell.data?.total){<span class="day-count">{{cell.data?.total}}</span>}</div>
+       @for(t of cell.data?.previews??[];track t.id){<span class="preview" [attr.data-status]="t.status" [attr.data-priority]="t.priority"><i></i><span>{{t.title}}</span></span>}
+       @if((cell.data?.total??0)>2){<span class="more">+{{(cell.data?.total??0)-2}} more</span>}
+       @if(cell.activity;as a){<span class="activity-marker" [attr.data-completed]="a.completed>0" [title]="a.total+' status changes · '+a.completed+' completions'"><svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10h4l2-5 3 10 2-5h3" stroke-linecap="round" stroke-linejoin="round"/></svg><strong>{{a.total}}</strong><span class="activity-word">{{a.total===1?'change':'changes'}}</span></span>}
+      </button>
+    }
+   </div>
+   <footer class="calendar-footer"><div class="legend"><span><i data-color="todo"></i>To do</span><span><i data-color="in_progress"></i>In progress</span><span><i data-color="done"></i>Done</span><span class="activity-legend"><svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10h4l2-5 3 10 2-5h3"/></svg>Status change</span></div><button type="button" class="undated" [class.on]="selected()==='undated'" (click)="select('undated')" [disabled]="busy()">Unscheduled <strong>{{overview().unscheduled}}</strong></button></footer>
+  </section>
+  <section class="day-panel">
+   <div class="day-heading"><div><h2>{{dayLabel()}}</h2><p>{{detail()?.pagination?.total??0}} {{selected()==='undated'?'unscheduled tasks':'due tasks'}}</p></div><button class="icon" type="button" aria-label="Add task for selected day" (click)="add()" [disabled]="busy()">+</button></div>
+   @if(mutationError()){<div class="alert" role="alert">{{mutationError()}}</div>}
+   @if(detailError()){<div class="alert" role="alert">{{detailError()}} <button (click)="retry()">Retry</button></div>}
+   @if(detailLoading()){<p class="muted" role="status">Loading agenda…</p>}
+   @else{
+    @for(t of detail()?.tasks??[];track t.id){
+     <article class="event" [class.completed]="t.status==='done'">
+      <div class="event-head"><button class="event-title" (click)="openPage.emit(t)" [disabled]="busy()">{{t.title}}</button><button type="button" class="icon" [attr.aria-label]="'Edit '+t.title" (click)="edit.emit(t)" [disabled]="busy()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20l4-1L20 7l-3-3L5 16zM14 7l3 3"/></svg></button></div>
+      @if(t.summary){<p>{{t.summary}}</p>}
+      <div class="event-foot"><span class="priority" [attr.data-priority]="t.priority">{{t.priority}}</span><app-status-menu [status]="t.status" [title]="t.title" [disabled]="busy()" (changed)="statusChange.emit({task:t,status:$event})"/></div>
+     </article>
+    }@empty{@if(!detailError()){<div class="empty"><svg viewBox="0 0 36 36" width="35" height="35" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="8" width="26" height="24" rx="5"/><path d="M5 15h26M12 4v8M24 4v8M13 23l3 3 7-7"/></svg><strong>{{selected()==='undated'?'No unscheduled tasks':'No deadlines on this day'}}</strong><span>{{selected()==='undated'?'All tasks have a date.':'You have room for a new plan.'}}</span><button (click)="add()" [disabled]="busy()">Add task</button></div>}}
+    @if((detail()?.pagination?.totalPages??0)>1){<div class="pagination"><button (click)="page.set(page()-1)" [disabled]="page()<=1||busy()">Previous</button><span>{{page()}} / {{detail()?.pagination?.totalPages}}</span><button (click)="page.set(page()+1)" [disabled]="page()>=(detail()?.pagination?.totalPages??0)||busy()">Next</button></div>}
+   }
+   @if(selected()!=='undated'){
+     <app-status-history class="calendar-history" [day]="selected()" [timeZone]="timeZone" [refresh]="refresh()+reload()" [busy]="busy()" (openTask)="openPage.emit($event)"/>
+   }
+  </section>
+ </div>
+</section>

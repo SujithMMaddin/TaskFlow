@@ -1,5 +1,5 @@
-<section class="scene" aria-label="Your woodland expedition" [class.still]="paused()" [class.compact]="compact()" [attr.data-phase]="phase()" [attr.data-chapter]="chapterIndex()+1" [attr.data-mood]="mood()">
-  <app-live-woodland [state]="worldState()" [paused]="paused()"/>
+<section class="scene" aria-label="Your woodland expedition. Press Enter or Space to greet Pip." tabindex="0" [attr.data-theme]="theme()" [attr.data-accent]="accent()" [attr.data-stage]="stage()" [class.still]="paused()" [class.compact]="compact()" [attr.data-phase]="phase()" [attr.data-chapter]="chapterIndex()+1" [attr.data-mood]="mood()">
+  <app-live-woodland [state]="worldState()" [paused]="paused()" (interaction)="showHint($event)"/>
   <div class="scene-shade" aria-hidden="true"></div>
   <div class="scene-copy">
     @if(!compact()){
@@ -7,11 +7,13 @@
       <h1>{{greeting()}}<em>.</em></h1>
     }
     <div class="chapter">Chapter {{chapterIndex()+1}} <span>·</span> {{chapter().name}}</div>
+    <h2 class="location-name">{{location()}}</h2>
     <div class="scene-status" [attr.data-state]="phase()"><i></i><strong>{{status()}}</strong></div>
-    @if(focus();as f){<p class="scene-focus" [title]="f.title">{{phase()==='active'?(data().active>1?'Featured active task: ':'Working on: '):'Next up: '}}<strong>{{f.title}}</strong></p>}
+    @if(visitLabel()){<p class="scene-focus" [title]="visitLabel()">{{visitLabel()}}</p>} @else {@if(focus();as f){<p class="scene-focus" [title]="f.title">{{phase()==='active'?(data().active>1?'Featured active task: ':'Working on: '):'Next up: '}}<strong>{{f.title}}</strong></p>}}
     <p class="work-detail">{{workDetail()}}</p>
+    <p class="story-text">{{storyText()}}</p>
     <div class="journey">
-      <div class="journey-top"><strong>{{xp()}} XP</strong><span>Expedition total · all rewarded tasks and habits</span></div>
+      <div class="journey-top"><strong>{{xp()}} XP</strong><span>Expedition total <strong class="today-points">+{{data().todayXp}} XP today</strong></span></div>
       @if(!compact() && phase()!=='clear'){
         <div class="journey-next">{{next()?(next()!.xp-xp())+' XP to '+next()!.name:'All chapters unlocked'}}</div>
         <div class="journey-track" role="progressbar" aria-label="Expedition XP progress to next chapter" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="progress()"></span></div>
@@ -20,17 +22,10 @@
     </div>
     <div class="scene-update" role="status" aria-live="polite">
       @if(stale()){<span>Progress may be out of date. <button type="button" (click)="retry.emit()">Retry</button></span>}
-      @else {@if(change();as event){<span class="update-label" [title]="event.label">{{event.label}}</span>@if(event.delta!==0){<strong [class.loss]="event.delta<0" title="Net expedition XP change since the previous dashboard snapshot">{{event.delta>0?'+':''}}{{event.delta}} XP</strong>}}
+      @else {@if(change();as event){@if(!visitLabel()){<span class="update-label" [title]="event.label">{{event.label}}</span>}@if(event.delta!==0){<strong [class.loss]="event.delta<0" title="Net expedition XP change since the previous dashboard snapshot">{{event.delta>0?'+':''}}{{event.delta}} XP</strong>}}
       @else if(compact()){<span>Live expedition · updates after saved changes</span>}}
     </div>
+    <p class="companion" [attr.data-mood]="mood()" aria-live="polite">{{hint()||moodLabel()}}</p>
   </div>
   @if(compact()){<button class="view-journey" type="button" (click)="viewJourney.emit()">View expedition <span aria-hidden="true">↗</span></button>}
-  <button class="motion" type="button" (click)="toggleMotion()" [attr.aria-pressed]="paused()" [attr.aria-label]="paused()?'Resume scene animations':'Pause scene animations'">
-    @if(paused()){<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7Z" fill="currentColor"/></svg>}@else{<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>}
-    {{paused()?'Resume':'Pause'}} motion
-  </button>
-  <div class="today-xp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 2-2.4 7.3L2 12l7.6 2.7L12 22l2.4-7.3L22 12l-7.6-2.7Z"/></svg><strong>+{{data().todayXp}}</strong> XP today</div>
-  <div class="companion" [attr.data-mood]="mood()" aria-live="polite">
-    <span>{{moodLabel()}}</span><button type="button" (click)="greet()" aria-label="Greet Pip" title="Wave to Pip">Wave <span aria-hidden="true">✧</span></button>
-  </div>
 </section>

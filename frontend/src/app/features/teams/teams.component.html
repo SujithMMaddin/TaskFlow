@@ -1,0 +1,54 @@
+<section class="teams-feature">
+ <header class="feature-head"><div><h1>Teams<span>.</span></h1><p>Collaborate, share progress and review work together.</p></div>@if(account()){<div class="account"><span class="avatar">{{account()!.name.slice(0,1).toUpperCase()}}</span><div><strong>{{account()!.name}}</strong><small>Team account</small></div><button (click)="logout()" [disabled]="busy()">Sign out</button></div>}</header>
+ @if(error()){<div class="alert" role="alert">{{error()}} <button aria-label="Dismiss error" (click)="error.set('')">×</button></div>}
+ @if(note()){<p class="notice" role="status">{{note()}}</p>}
+ @if(boot()){<div class="panel">Loading Teams…</div>}
+ @else if(!account()){
+  <div class="auth-panel panel">
+   <div class="auth-visual"><svg width="136" height="108" viewBox="0 0 136 108" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="43" y="10" width="50" height="63" rx="11" opacity=".8"/><path d="m54 41 9 9 20-22M22 83h92M36 83l-6 13h76l-6-13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="39" r="9"/><circle cx="116" cy="39" r="9"/><path d="M5 69v-5a15 15 0 0 1 30 0v5m66 0v-5a15 15 0 0 1 30 0v5"/></svg><h2>Good work takes a team.</h2><p>Assign work, document progress and get an independent review.</p></div>
+   <form class="auth-form" (ngSubmit)="authenticate()"><h2>{{register()?'Create a team account':'Sign in to Teams'}}</h2><p>Team accounts are separate from the local personal demo workspace.</p>
+    @if(register()){<label>Display name<input name="name" [(ngModel)]="name" required maxlength="100" autocomplete="name"></label>}
+    <label>Email<input type="email" name="email" [(ngModel)]="email" required maxlength="254" autocomplete="email"></label>
+    <label>Password<input type="password" name="password" [(ngModel)]="password" required minlength="10" maxlength="128" [attr.autocomplete]="register()?'new-password':'current-password'"></label>
+    <button class="primary" type="submit" [disabled]="busy()">{{busy()?'Please wait…':register()?'Create account':'Sign in'}}</button>
+    <button class="text-button" type="button" (click)="toggleRegister()" [disabled]="busy()">{{register()?'Already registered? Sign in':'New here? Create an account'}}</button>
+   </form>
+  </div>
+ }@else{
+  <div class="team-toolbar panel">
+   <label>Team<select aria-label="Select team" [ngModel]="team()?.id??''" (ngModelChange)="selectTeamId($event)" [disabled]="busy()||loading()">@if(!teams().length){<option value="">No team yet</option>}@for(t of teams();track t.id){<option [value]="t.id">{{t.name}}</option>}</select></label>
+   <form (ngSubmit)="createTeam()"><label>Create team<input name="teamName" [(ngModel)]="teamName" maxlength="100" required placeholder="Team name"></label><button class="primary" type="submit" [disabled]="busy()">Create</button></form>
+   <form (ngSubmit)="join()"><label>Join a team<input name="invite" [(ngModel)]="joinCode" required maxlength="43" placeholder="Invite code"></label><button type="submit" [disabled]="busy()">Join</button></form>
+  </div>
+  @if(team();as t){
+   <div class="team-heading"><div><h2>{{t.name}}</h2><p>{{members().length}} members · {{t.role==='owner'?'Owner':'Member'}}</p></div><div class="actions">@if(t.role==='owner'){<button (click)="makeInvite()" [disabled]="busy()">Invite member</button>}<button (click)="refresh()" [disabled]="loading()||busy()">Refresh</button><button class="primary" (click)="showCreate.set(!showCreate())" [disabled]="busy()">+ New issue</button></div></div>
+   @if(invite()){<div class="invite panel"><label>Private single-use invite · expires in 7 days<input readonly [value]="invite()" (focus)="$any($event.target).select()"></label><button (click)="copyInvite()">Copy</button><button (click)="invite.set('')">Hide</button></div>}
+   <div class="member-strip" aria-label="Team members">@for(m of members();track m.id){<span class="member"><i>{{m.name.slice(0,1).toUpperCase()}}</i>{{m.name}} @if(m.role==='owner'){<small>Owner</small>}</span>}</div>
+   @if(showCreate()){<form class="panel issue-form" (ngSubmit)="createIssue()"><h3>Create an issue</h3><label>Title<input name="title" [(ngModel)]="title" maxlength="150" required></label><label>Description<textarea name="summary" [(ngModel)]="summary" maxlength="5000" rows="3"></textarea></label><div class="form-row"><label>Due date<input type="date" name="dueDate" [(ngModel)]="dueDate"></label><label>Assign to<select name="assignee" [(ngModel)]="assigneeId"><option value="">Unassigned</option>@for(m of members();track m.id){@if(t.role==='owner'||m.id===account()?.id){<option [value]="m.id">{{m.name}}</option>}}</select></label></div><div class="actions"><button type="button" (click)="showCreate.set(false)" [disabled]="busy()">Cancel</button><button type="submit" class="primary" [disabled]="busy()">Create issue</button></div></form>}
+   @if(loading()){<p class="muted" role="status">Loading team issues…</p>}
+   <div class="board" [attr.aria-busy]="loading()">
+    @for(c of columns;track c.id){<section class="column"><header><i [attr.data-status]="c.id"></i><h3>{{c.label}}</h3><span>{{list()?.stats?.[c.id]??0}}</span></header>@for(i of groups()[c.id];track i.id){<button class="issue-card" type="button" [class.selected]="selected()===i.id" [class.done]="i.status==='done'" (click)="openIssue(i)" [disabled]="busy()"><strong>{{i.title}}</strong><span>{{memberName(i.assigneeId)}} @if(i.dueDate){· {{i.dueDate | date:'MMM d':'UTC'}}}</span><span class="progress"><i [style.width.%]="i.progress"></i></span><small>{{i.progress}}%</small></button>}@empty{<p class="column-empty">No issues on this page</p>}</section>}
+   </div>
+   @if((list()?.pagination?.totalPages??0)>1){<div class="pagination"><button (click)="changePage(-1)" [disabled]="page()<=1||loading()||busy()">Previous</button><span>Page {{page()}} / {{list()?.pagination?.totalPages}}</span><button (click)="changePage(1)" [disabled]="page()>=(list()?.pagination?.totalPages??0)||loading()||busy()">Next</button></div>}
+   @if(detail();as d){
+    <section class="panel issue-detail" aria-label="Selected issue">
+     <header class="detail-head"><div><span class="status" [attr.data-status]="d.issue.status">{{label(d.issue.status)}}</span><h2>{{d.issue.title}}</h2><p>{{d.issue.summary||'No description'}}</p></div><button (click)="closeIssue()" aria-label="Close issue">×</button></header>
+     <div class="detail-grid"><div class="workflow"><h3>Workflow</h3><div class="info"><span>Assignee</span><strong>{{memberName(d.issue.assigneeId)}}</strong></div><div class="info"><span>Due date</span><strong>{{d.issue.dueDate? (d.issue.dueDate | date:'MMM d, y':'UTC'):'Unscheduled'}}</strong></div>
+      @if(t.role==='owner'&&(d.issue.status==='todo'||d.issue.status==='in_progress')){<div class="assignment"><label>Assign member<select [(ngModel)]="assignment" aria-label="Assign member"><option value="">Unassigned</option>@for(m of members();track m.id){<option [value]="m.id">{{m.name}}</option>}</select></label><button (click)="assign()" [disabled]="busy()||assignment===(d.issue.assigneeId??'')">Assign</button></div>}
+      @else if(!d.issue.assigneeId&&d.issue.status==='todo'){<button class="primary" (click)="perform({action:'assign',assigneeId:account()!.id})" [disabled]="busy()">Claim issue</button>}
+      @if(mine(d.issue)&&d.issue.status==='todo'){<button class="primary" (click)="perform({action:'start'})" [disabled]="busy()">Start work</button>}
+      @if(mine(d.issue)&&d.issue.status==='in_progress'){<button class="primary" (click)="perform({action:'submit'})" [disabled]="busy()">Request review</button>}
+      @if(d.issue.status==='review'){<p class="muted">{{mine(d.issue)?'Awaiting review from another member.':'Review the work and leave feedback below.'}}</p>}
+      <div class="progress-display"><strong>{{d.issue.progress}}%</strong><span class="progress"><i [style.width.%]="d.issue.progress"></i></span></div>
+     </div><div class="activity"><h3>Progress & review</h3>
+      <label>Update or comment<textarea [(ngModel)]="updateText" maxlength="2000" rows="3" placeholder="What changed? What should the team know?"></textarea></label>
+      @if(mine(d.issue)&&d.issue.status==='in_progress'){<label>Progress: {{progress}}%<input type="range" min="0" max="100" step="5" [(ngModel)]="progress"></label>}
+      <div class="actions"><button (click)="comment()" [disabled]="busy()||!updateText.trim()">Post comment</button>@if(mine(d.issue)&&d.issue.status==='in_progress'){<button class="primary" (click)="progressUpdate()" [disabled]="busy()||!updateText.trim()">Post progress</button>}@if(d.issue.status==='review'&&!mine(d.issue)){<button (click)="review('changes')" [disabled]="busy()||!updateText.trim()">Request changes</button><button class="primary" (click)="review('approve')" [disabled]="busy()">Approve</button>}@if(d.issue.status==='done'&&t.role==='owner'){<button (click)="review('reopen')" [disabled]="busy()||!updateText.trim()">Reopen issue</button>}</div>
+      <div class="timeline">@for(u of d.updates;track u.id){<article><span class="avatar">{{u.author.slice(0,1).toUpperCase()}}</span><div><strong>{{u.author}}</strong><small>{{u.createdAt | date:'MMM d, h:mm a'}} · {{u.kind}}</small><p>{{u.body}}</p>@if(u.progress!==null){<span class="activity-progress">{{u.progress}}% progress</span>}</div></article>}@empty{<p class="muted">No updates yet.</p>}</div>
+      @if(d.more||detailPage()>1){<div class="pagination"><button (click)="updatePage(-1)" [disabled]="detailPage()<=1||busy()">Newer</button><span>Page {{detailPage()}}</span><button (click)="updatePage(1)" [disabled]="!d.more||busy()">Older</button></div>}
+     </div></div>
+    </section>
+   }@else if(selected()){<p class="muted" role="status">Loading issue…</p>}
+  }@else{<div class="panel empty"><h2>Start a team or join one.</h2><p>Use the controls above to create your shared workspace.</p></div>}
+ }
+</section>
